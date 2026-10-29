@@ -13,7 +13,7 @@ includes the period ALSA picks by default.
 **Severity:** pulsing noise in place of audio, and writes into DMEM that
 belongs to other firmware data
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
-port. The fix is `experiments/aess/0026`. **Not tested on 7.2.**
+port. The fix is `experiments/aess/0026`. **Not tested on 7.3.**
 
 ---
 
@@ -96,9 +96,9 @@ firmware's ping-pong descriptor and the IRQ handler's
    elsewhere changes.
 4. With the fix, `-v` shows 1536 or less and the music is clean.
 
-## Status in omap-aess-7.2
+## Status in omap-aess-7.3
 
-Read at `2ce199d13232`:
+Read at `ccf9ed1222bd2`. First read at the 7.2 merge `2ce199d13232`; the 7.2-to-7.3 diff leaves this code as it was:
 
 - `omap_aess_hardware` is unchanged: `period_bytes_max = 24 * 1024`,
   `periods_min = periods_max = 4`, `buffer_bytes_max = 24 * 1024 * 2`
@@ -106,16 +106,16 @@ Read at `2ce199d13232`:
 - `omap_aess_pcm_open()` calls `snd_soc_set_runtime_hwparams()` with that
   table as it is.
 - `omap_aess_init_ping_pong_buffer()` still fills four `buf_addr[]` entries at
-  `addr.offset + i * size_bytes` (`aess_port.c:1607-1608`), and
+  `addr.offset + i * size_bytes` (`aess_port.c:1609-1610`), and
   `omap_aess_set_ping_pong_buffer()` still cycles `buf_id_next & 0x03`
-  (`aess_port.c:1465-1466`).
+  (`aess_port.c:1467-1468`).
 - `omap_aess_pcm_hw_params()` still sets `dma_bytes = period_size * 4`
   (`omap-aess-pcm.c:360`).
 - The in-tree 9590 firmware headers give `D_PING_ADDR 16384`,
   `D_PING_sizeof 24576` (`firmware/abefw/include/009590/abe_dm_addr.h`), the
   same layout as the linux-firmware file the Pyra runs.
 
-So the arithmetic is the same on 7.2. Not run there.
+So the arithmetic is the same on 7.3. Not run there.
 
 ## What is not known
 

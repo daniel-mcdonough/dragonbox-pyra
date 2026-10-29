@@ -5,14 +5,14 @@
 has been posted anywhere.*
 
 **File:** `sound/soc/ti/aess/omap-aess-fw.c`, `aess_mixer_set_equ_profile()`
-(lines 464-509 in omap-aess-7.2)
+(lines 464-509 in omap-aess-7.3)
 **Affects:** all six equalisers (DL1, DL2 left and right, sidetone, AMIC,
 DMIC), whenever their coefficients were not loaded from the topology
 **Severity:** on the Pyra's 5.6 tree, every equaliser ran on stack contents.
-On 7.2 it is **latent**: it happens only if the firmware file has no
+On 7.3 it is **latent**: it happens only if the firmware file has no
 coefficient block for an equaliser.
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
-port. The fix is `experiments/aess/0028`. **Not tested on 7.2.**
+port. The fix is `experiments/aess/0028`. **Not tested on 7.3.**
 
 ---
 
@@ -47,7 +47,7 @@ every equaliser was loaded from the stack at every first open. Found by
 inspection while chasing a "tinny" sound (development log §27, §29).
 
 **It was not the cause of that sound.** The tinniness was the McPDM slot mask,
-which 7.2 already has right. The firmware image's own default coefficients are
+which 7.3 already has right. The firmware image's own default coefficients are
 flat: DL1 is a single tap of `0x040002` at tap 12 of 25 against
 `UNITY = 0x040000`. DL2 left/right and the sidetone are the same, and the two
 mic filters hold a real halfband. So with the fix, leaving the firmware's
@@ -75,7 +75,7 @@ While here, two cheap checks would be worth adding. They were not part of
 
 ## How to verify
 
-On 7.2 this needs a firmware file without one or more coefficient blocks. One
+On 7.3 this needs a firmware file without one or more coefficient blocks. One
 way is an `asoc-fw` build with one of the `-p coeffs/*.so` plugins left out.
 
 1. Without the fix, open and close a PCM, then read the corresponding CMEM
@@ -83,9 +83,9 @@ way is an `asoc-fw` build with one of the `-p coeffs/*.so` plugins left out.
    `/dev/mem` or debugfs. Expect contents that change from boot to boot.
 2. With the fix, the region matches the firmware image after every open.
 
-## Status in omap-aess-7.2
+## Status in omap-aess-7.3
 
-Read at `2ce199d13232`:
+Read at `ccf9ed1222bd2`. First read at the 7.2 merge `2ce199d13232`; the 7.2-to-7.3 diff leaves this code as it was:
 
 - `aess_mixer_set_equ_profile()` (`omap-aess-fw.c:464`) has no NULL or zero
   check. It does the `memcpy` at line 506 and calls `omap_aess_write_filter()`
@@ -94,7 +94,7 @@ Read at `2ce199d13232`:
   `omap_aess_write_map(aess, id, src)`, using the map entry's full `bytes`.
 - `aess_reconfigure_profile()` calls it for all six ids
   (`omap-aess-pcm.c:146-174`). It runs from `aess_restore_context()` at first
-  open (line 205) and from resume (line 788).
+  open (line 205) and from resume (line 805).
 - `aess_load_coeffs()` (line 574) is the only writer of `coeff_data`. The
   in-tree `asoc-fw` script (`firmware/asoc-fw/scripts/abegen.sh`) passes all
   six coefficient plugins, so **a firmware built the documented way does not
@@ -102,9 +102,9 @@ Read at `2ce199d13232`:
 
 ## What is not known
 
-- Whether any firmware file anyone uses on 7.2 lacks coefficient blocks. The
+- Whether any firmware file anyone uses on 7.3 lacks coefficient blocks. The
   linux-firmware `omap_aess-adfw.bin` does carry them: six blocks of type 5,
-  vendor type 1002, sized 512/512/512/156/240/240. But 7.2 cannot load that
+  vendor type 1002, sized 512/512/512/156/240/240. But 7.3 cannot load that
   file at all (see the container report).
 - The size of `fw_info.map[id].bytes` for each coefficient id, compared with
   `sizeof(params.coef)`. If any map entry is larger than the union, the write

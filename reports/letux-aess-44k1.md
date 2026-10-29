@@ -6,14 +6,14 @@ has been posted anywhere.*
 
 **File:** `sound/soc/ti/aess/omap-aess-dai.c`, `omap_aess_dai[]`: the
 "MM1 Playback", "Tones Playback" and "MMLP Playback" streams (lines 1052, 1108,
-1142 in omap-aess-7.2)
+1142 in omap-aess-7.3)
 **Affects:** every 44.1 kHz stream sent to those front ends
 **Severity:** 44.1 kHz streams are set up on a timebase that cannot carry
 them. If the engine takes samples at its 48 kHz rate, as the code reads, they
 play 8.84% fast, about a semitone and a half sharp. That figure is worked out
 from the code; it was not measured. Most music is 44.1 kHz.
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
-port. The fix is `experiments/aess/0029`. **Not tested on 7.2.**
+port. The fix is `experiments/aess/0029`. **Not tested on 7.3.**
 
 ---
 
@@ -90,9 +90,9 @@ attempted here.
 3. With the fix, `aplay --dump-hw-params` on the PCM lists only 48000, and
    `plughw` resamples.
 
-## Status in omap-aess-7.2
+## Status in omap-aess-7.3
 
-Read at `2ce199d13232`:
+Read at `ccf9ed1222bd2`. First read at the 7.2 merge `2ce199d13232`; the 7.2-to-7.3 diff leaves this code as it was:
 
 - `omap-aess-dai.c:1052` (MM1 Playback), `1108` (Tones Playback) and `1142`
   (MMLP Playback) still have
@@ -104,12 +104,12 @@ Read at `2ce199d13232`:
   firmware load), `omap-aess-core.c:84` and `omap-aess-dai.c:971`
   (`EVENT_STOP`). None passes `EVENT_44100`.
 - `omap_aess_init_pp_io_task()` still switches on `format.f == 44100` to pick
-  `tsk_freq[2]` (`aess_port.c:466-470`).
+  `tsk_freq[2]` (`aess_port.c:468-472`).
 - `omap-mcpdm.c:665` still advertises `SNDRV_PCM_RATE_88200 | 96000`.
 
 ## What is not known
 
-- Whether the 7.2 machine driver's `omap_mcpdm_be_hw_params_fixup()` or the
+- Whether the 7.3 machine driver's `omap_mcpdm_be_hw_params_fixup()` or the
   twl6040 setup does anything with 44.1 that the 5.6 tree did not. Nothing
   found when reading the code, but not traced end to end.
 - **Whether the speed error happens at all** (see *Evidence*). This is the

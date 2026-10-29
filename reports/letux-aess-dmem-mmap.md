@@ -5,7 +5,7 @@
 has been posted anywhere.*
 
 **File:** `sound/soc/ti/aess/omap-aess-pcm.c`: `omap_aess_hardware.info`
-(line 71) and `omap_aess_pcm_mmap()` (lines 424-448) in omap-aess-7.2
+(line 71) and `omap_aess_pcm_mmap()` (lines 424-448) in omap-aess-7.3
 **Affects:** the MultiMedia1 LP (ping-pong) front end, for any client that
 writes the ring through mmap without whole-word stores
 **Severity:** audible corruption of most music on the Pyra (anything
@@ -13,7 +13,7 @@ PulseAudio resamples), silence from alsa-lib's rate plugin, SIGBUS when the
 ring is read back
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
 port (`experiments/aess/0013`-`0032`). The fix is `experiments/aess/0032`.
-**Not tested on 7.2.**
+**Not tested on 7.3.**
 
 ---
 
@@ -80,14 +80,14 @@ Stop offering mmap for this front end, and do the stores in the driver with
 - The op is shared by every front end on the component, and only MM1 LP has
   DMEM behind `dma_area`, so the other front ends keep the plain copy.
 
-On 5.6 that was `.copy_user`. **7.2 has the iov_iter form instead**:
+On 5.6 that was `.copy_user`. **7.3 has the iov_iter form instead**:
 
     int (*copy)(struct snd_soc_component *component,
                 struct snd_pcm_substream *substream, int channel,
                 unsigned long pos, struct iov_iter *iter,
                 unsigned long bytes);
 
-So in 7.2 the loop would be `copy_from_iter(chunk, n, iter)` followed by
+So in 7.3 the loop would be `copy_from_iter(chunk, n, iter)` followed by
 `__iowrite32_copy(dst, chunk, n / 4)`. That port is straightforward but has
 not been compiled.
 
@@ -124,16 +124,16 @@ read a period the application has not finished writing.
 3. With the fix, step 1 should fail at `mmap_begin`, which is the point, and
    step 2 should be clean.
 
-## Status in omap-aess-7.2
+## Status in omap-aess-7.3
 
-Read at `2ce199d13232`:
+Read at `ccf9ed1222bd2`. First read at the 7.2 merge `2ce199d13232`; the 7.2-to-7.3 diff leaves this code as it was:
 
 - `omap_aess_hardware.info` still includes `SNDRV_PCM_INFO_MMAP |
   SNDRV_PCM_INFO_MMAP_VALID` (`omap-aess-pcm.c:71`).
 - `omap_aess_pcm_mmap()` is unchanged apart from `vm_flags_set()`. It maps
   `aess->dmem_l4 + OMAP_AESS_BANK_DMEM_PP_OFFSET (0x4000) + offset`,
   `pgprot_noncached` (`omap-aess-pcm.c:424-448`), and it is wired up as
-  `.mmap` (line 808).
+  `.mmap` (line 825).
 - `omap_aess_pcm_hw_params()` still points `dma_area` at
   `io_base[0] + dst` (line 358). `dst` comes from `OMAP_AESS_DMEM_PING_ID`,
   which is 0x4000 in the 9590 firmware (`abe_dm_linux.h`:
@@ -143,7 +143,7 @@ Read at `2ce199d13232`:
   only as long as alignment happens to hold.
 
 The mechanism is the same memory with the same store-width rule, so this is
-expected to reproduce on 7.2. It has not been run there.
+expected to reproduce on 7.3. It has not been run there.
 
 ## What is not known
 

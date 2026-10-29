@@ -6,7 +6,7 @@ has been posted anywhere.*
 
 **File:** `sound/soc/ti/aess/omap-aess-pcm.c`, `omap_aess_pcm_pointer()`
 (line 450), and `sound/soc/ti/aess/aess_port.c`,
-`omap_aess_read_offset_from_ping_buffer()` (lines 1487-1532), in omap-aess-7.2
+`omap_aess_read_offset_from_ping_buffer()` (lines 1489-1534), in omap-aess-7.3
 **Affects:** MultiMedia1 LP, every stream
 **Severity:** `hw_ptr` jumps forward a whole buffer 10 to 18 times in 7 s
 (56186 frames/s against 48000), and clients see underruns that did not happen.
@@ -14,7 +14,7 @@ Inaudible for 48 kHz PulseAudio streams. It produced replayed audio for
 resampled streams on the Pyra, but **that crackle turned out to have another
 cause** (see `letux-aess-dmem-mmap.md`).
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
-port. The fix is `experiments/aess/0031`. **Not tested on 7.2.**
+port. The fix is `experiments/aess/0031`. **Not tested on 7.3.**
 
 ---
 
@@ -107,25 +107,25 @@ done.
    Pyra). After, 47980 to 47990.
 3. PulseAudio's log at debug level shows the phantom underruns before the fix.
 
-## Status in omap-aess-7.2
+## Status in omap-aess-7.3
 
-Read at `2ce199d13232`:
+Read at `ccf9ed1222bd2`. First read at the 7.2 merge `2ce199d13232`; the 7.2-to-7.3 diff leaves this code as it was:
 
 - `omap_aess_pcm_pointer()` (`omap-aess-pcm.c:450`) returns the value of
   `omap_aess_read_offset_from_ping_buffer()` directly once `first_irq` is
   clear, with no guard against going backwards.
-- `omap_aess_read_offset_from_ping_buffer()` (`aess_port.c:1487-1532`) still
+- `omap_aess_read_offset_from_ping_buffer()` (`aess_port.c:1489-1534`) still
   adds `pp->buf_id * pp->size / 4` (or `/ 8` for 32-bit) to the descriptor
-  offset (line 1519).
+  offset (line 1521).
 - `pp->buf_id` is still advanced only in `aess_irq_handler()`
   (`omap-aess-pcm.c:280`), a threaded IRQ (`request_threaded_irq(..., NULL,
   aess_irq_handler, IRQF_ONESHOT, ...)`).
 
-The race is the same code. Not run on 7.2.
+The race is the same code. Not run on 7.3.
 
 ## What is not known
 
-- How wide the window is on 7.2. It depends on threaded-IRQ latency, which
+- How wide the window is on 7.3. It depends on threaded-IRQ latency, which
   differs from 5.6.19 and between configurations. The race will not go away,
   but the rate may differ from 10 to 18 per 7 s.
 - Whether the clamp ever hides a real wrap at very small buffer sizes. With
