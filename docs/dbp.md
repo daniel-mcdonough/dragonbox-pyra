@@ -593,6 +593,62 @@ the PDA screen, 63 fps in the console, with one core at 60-80 % and 400 MB resid
 1.0 GHz by the thermal limit. Sound goes through OpenAL Soft into PulseAudio. The launcher's pyrainput overload makes
 the left nub the mouse buttons and the right nub the mouse. The overload uses the image's `sudoers.d/pyrainput` entry.
 
+## ZSNES (ptitSeb's box86 build)
+
+**It runs on trixie with two buster libraries added; input is untested.** The repository's build is 1.51.0.02
+(ptitSeb, 2022-01-05, package `zsnes`; the `/download` file matched the listed MD5
+`210b8f37c8f128400d5a5dcb1a9e26f1`). It holds the i386 binary `zsnes` (ZSNES v1.51), the default configs
+`zsnesl.sav` and `zinput.sav`, and the launcher `zsnes.sh`, which runs `gl4es box86 ./zsnes`. No `Appdata=` key: the
+folder is `dragonbox/appdata/zsnes/`. ZSNES keeps its settings in the real `~/.zsnes/`, not in appdata: the launcher
+copies the two defaults there on first run.
+
+**box86.** `box86-pyra` 0.3.7.1 is in the Pyra repository, not on the image. `sudo apt-get install box86-pyra`
+installs cleanly on trixie (2026-11-27). `libsdl1.2pyra` is already on the image.
+
+**The missing libraries: `libncurses.so.5` and `libtinfo.so.5`.** box86 runs the binary's libraries as the
+device's own ARM libraries ("wrapped"), under the same soname. The binary links `libncurses.so.5` and
+`libtinfo.so.5`, for a few console calls. Trixie has only the `.so.6` ncurses, so box86 stops with
+`Error initializing native libncurses.so.5 ... Error: loading needed libs in elf ./zsnes`. box86 0.3.7 doesn't fall
+back to `.so.6`. Naming trixie's `.so.6` as `.so.5` would hand a binary built for the ncurses 5 ABI a library with
+the 6 ABI. That wasn't tried. What works is buster's armhf libraries, kept in the package's own `lib/`, as for the
+P* emulators above. They need only libc:
+
+    cd /tmp
+    P=https://archive.debian.org/debian/pool/main/n/ncurses
+    wget $P/libncurses5_6.1+20181013-2+deb10u2_armhf.deb $P/libtinfo5_6.1+20181013-2+deb10u2_armhf.deb
+    sha256sum lib*.deb
+    #   61f9e514b344fd784aace102e0a34cdeeceace99b85bb5c7462dffda6f59f970  libncurses5_6.1+20181013-2+deb10u2_armhf.deb
+    #   9fe87dc1f421351a13c344936ddbffeb5705c82edf8c3b35631ece5234470242  libtinfo5_6.1+20181013-2+deb10u2_armhf.deb
+    for d in lib*.deb; do dpkg-deb -x $d x; done
+    mkdir -p /dragonbox/appdata/zsnes/lib
+    cp x/lib/arm-linux-gnueabihf/libncurses.so.5.9 /dragonbox/appdata/zsnes/lib/libncurses.so.5
+    cp x/lib/arm-linux-gnueabihf/libtinfo.so.5.9 /dragonbox/appdata/zsnes/lib/libtinfo.so.5
+    echo 'export LD_LIBRARY_PATH="$DBP_UNION_DIR/lib:$LD_LIBRARY_PATH"' > /dragonbox/appdata/zsnes/package.user_prerun
+
+The two checksums are buster's `main/binary-armhf/Packages` `SHA256:` lines, checked through its signed `InRelease`
+the same way as under "Where the two checksums come from" above. The extracted `libncurses.so.5.9` hashes
+`b183a8115baafa3f6457d672a512b6c888d16d948b4705228c0fb987e8e126ab` and `libtinfo.so.5.9`
+`f13bef296f2f5d4eefd251871bfb31d47726361cf1c17d5cfd19fbacf87991c2`. The launcher doesn't put `<union>/lib` on
+`LD_LIBRARY_PATH`, so the `package.user_prerun` does. `run_script` finds it through `DBP_UNION_DIR`, which only the
+exported launcher `/usr/local/games/zsnes.sh` (the menu's command) sets. A bare `dbp-run zsnes zsnes.sh` skips it,
+and the libraries aren't found.
+
+**Starting it.** The dependency dialog lists `libpng16-16` (a t64 rename, the library loads), `libncurses5` and
+`libtinfo5`. Press **Launch anyway**. The launcher prints `cp: cannot stat '.../pyrainput.sav'`: the package ships
+no `pyrainput.sav`. So `pyrainputctl overload` gets no file, prints its usage and changes nothing, and the default
+pyrainput mapping stays.
+
+**What it does.** Tested 2026-11-27 on `5.6.19-m4-kbdled`, kernel r5 (`verification-log.md`, R137), with krom's free
+homebrew demos (github.com/PeterLemon/SNES, which ships built ROMs), started as `/usr/local/games/zsnes.sh ROM`:
+
+- Video: a 1280x720 fullscreen window, the 4:3 picture centred. gl4es draws through the SGX blob (`libGLESv2` from
+  `/opt/omap5-sgx-ddk-um-linux` mapped). The Mode 7 demo held 59-60/60 on ZSNES's own counter after the first
+  seconds, using 56 % of one core over 30 s (from `/proc/<pid>/stat`), CPU at 1.0 GHz and 71 °C.
+- Sound: SDL 1.2 opens a PulseAudio stream, s16le stereo 32 kHz, named `ZSNES`. With the Twinkle demo the `aess`
+  sink monitor read RMS 1733, peak 6287 over 3 s. Signal reaches the output; nobody has listened to it yet. With
+  the silent Mode 7 demo the stream had closed after about a minute while the game kept running.
+- Input: not tested yet. ZSNES found the pyrainput mouse through ManyMouse.
+
 ## When a program is killed or crashes
 
 - **The mount can be left behind.** `dbp-run` unmounts when the program exits

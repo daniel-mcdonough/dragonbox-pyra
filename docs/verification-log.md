@@ -4426,3 +4426,34 @@ rebooted.
 - **`device/pyra-install-helpers.sh` with fix 36,** on the r7 card with the line set back to `yes`: `--dry-run`
   said it would set `all` and changed nothing; the real run set it and its verify step passed (exit 0); a second
   run reported the file unchanged (exit 0). No failed units after.
+
+## 2026-11-27 — ZSNES under box86 on the r6 card (R137, interrupted)
+
+The r6 release card, kernel `5.6.19-m4-kbdled` (r5), MATE live on `:0`, driven over ssh. Stopped part way: the card
+was rebooted from another session during the run. Input and a listening check are still to do.
+
+- **Package:** `zsnes` 1.51.0.02 from `repo/packages/zsnes/download`, MD5 `210b8f37c8f128400d5a5dcb1a9e26f1`, as
+  listed. Binary: ELF 32-bit i386, dynamic, NEEDED `libpthread`, `libz`, `libSDL-1.2`, `libpng16`,
+  `libncurses.so.5`, `libtinfo.so.5`, `libGL`, `libstdc++`, `libm`, `libgcc_s`, `libc`.
+- **box86:** `apt-get install box86-pyra` installed 0.3.7.1 cleanly; `box86 --version`: `Box86 with Dynarec
+  v0.3.7 built on Nov 5 2024`.
+- **First start:** `BOX86_LOG=1` showed `Error initializing native libncurses.so.5` and `libtinfo.so.5` (cannot open
+  shared object file), then `Error: loading needed libs in elf ./zsnes`.
+- **With buster's `libncurses5`/`libtinfo5` 6.1+20181013-2+deb10u2 armhf** (InRelease `gpgv` good against
+  `debian-archive-removed-keys.gpg`, Packages.xz `b6dd3b4e…cc110c`, deb SHA-256s as in `dbp.md`) in
+  `appdata/zsnes/lib/` and a `package.user_prerun` exporting `$DBP_UNION_DIR/lib`: box86 logged `Using
+  native(wrapped) libncurses.so.5` and `libtinfo.so.5`, then the ZSNES v1.51 banner and `ManyMouse: 3 mice
+  detected ... pyraInput Mouse`. A bare `dbp-run --chdir zsnes zsnes.sh` failed the same way as before:
+  `DBP_UNION_DIR` was unset, so the prerun wasn't sourced. `/usr/local/games/zsnes.sh` worked.
+- **Dependency dialog:** `libpng16-16`, `libncurses5`, `libtinfo5`; Launch anyway pressed with `xsend click`.
+- **Mode 7 demo** (`RotZoom.sfc`, krom's SNES repo at commit `350b394e86ec`, SHA-256 `d5580870…64cc4c0`): window
+  `ZSNES` (class `box86`) 1280x720+0+0. Maps: `libSDL-1.2.so.0.11.4`, `libpulse-simple`, gl4es `libGL.so.1`, and
+  the blob's `libEGL`/`libGLESv2`/`libIMGegl`/`libsrv_um` from `/opt/omap5-sgx-ddk-um-linux/lib`. The FPS counter,
+  cropped from four screenshots 5 s apart: 45, 59, 60, 60 (of 60). 56 % of one core over 30 s (utime+stime from
+  `/proc/<pid>/stat`). `scaling_cur_freq` 1000000, zone 0 71.3 °C. A PulseAudio stream (s16le 2ch 32000 Hz) at 20 s
+  was gone at the next check, roughly a minute later, with ZSNES still running and `aess` IDLE. The demo is silent.
+- **Twinkle demo** (`Twinkle.sfc`, SHA-256 `74bd4116…1276817`): stream `ZSNES` (binary `box86`), s16le 2ch 32000 Hz,
+  not corked, present at every 4 s check from 10 s to 38 s; sink and ALSA substream `RUNNING`. `parec` on
+  `aess.monitor` for 3 s: RMS 1733, peak 6287 (s16). The reboot came during the next command.
+- **Launcher:** `cp: cannot stat '/mnt/dbp/union/zsnes/pyrainput.sav'`; `pyrainputctl overload` with no file printed
+  its usage. The vendor `sudoers.d/pyrainput` NOPASSWD entry covers the call.
