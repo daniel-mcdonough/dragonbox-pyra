@@ -308,7 +308,13 @@ def calibrate(no_save):
     finally:
         if not st["ok"]:
             set_matrix(old)
+    # Gtk.main() has returned, so nothing sends the destroy to X by itself:
+    # without this the frozen fullscreen window stays up, deaf to Esc, over
+    # the terminal where sudo asks for the password below.
     win.destroy()
+    while Gtk.events_pending():
+        Gtk.main_iteration()
+    Gdk.Display.get_default().sync()
     if not st["ok"]:
         print("Cancelled; matrix left as it was.")
         return 1

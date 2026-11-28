@@ -2023,6 +2023,19 @@ lightdm`. The vendor matrix misses the same taps by about 5 px at the centre
 and 7-11 px near a corner (computed from those taps), so it was made on a
 different unit or panel. Expect that on yours too.
 
+**Stuck on "Point 5 of 5", Esc does nothing, nothing saved.** This happens with
+copies from before 2026-11-28 when sudo asks for a password, which a release card does.
+After the last cross, the tool closed its window but did not run GTK's loop
+again, so X never removed the window. The frozen fullscreen window stayed on top
+of the terminal, where sudo was waiting for the password, and Esc no longer
+reached anything. A card with a `NOPASSWD` sudo rule never shows this, because
+sudo returns at once and the process exits. Fixed by letting GTK run until X has
+removed the window. On an affected card, press Alt+Tab. That brings the terminal
+and its password prompt to the front. Type the password and the save goes
+through. The frozen window disappears when the tool exits. Typing without Alt+Tab
+does not work, because the keys go to the frozen window. Tested 2026-11-28 with a
+password-asking stand-in for sudo.
+
 X reads `xorg.conf.d` only when it starts. `--reset`, or deleting the saved
 file, changes the live matrix, but X keeps the config it started with. Each time
 it re-adds the touchscreen, it applies that config again, until X restarts. A
