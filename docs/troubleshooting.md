@@ -2034,7 +2034,11 @@ removed the window. On an affected card, press Alt+Tab. That brings the terminal
 and its password prompt to the front. Type the password and the save goes
 through. The frozen window disappears when the tool exits. Typing without Alt+Tab
 does not work, because the keys go to the frozen window. Tested 2026-11-28 with a
-password-asking stand-in for sudo.
+password-asking stand-in for sudo. To avoid the prompt instead, run `sudo -v &&
+pyra-touch-calibrate` in one terminal. Debian's sudo caches the password per
+terminal for 15 minutes (`sudo -V` as root: timestamp type `tty`), so the save
+does not ask again. Running `sudo -v` first does not help the menu entry: it
+opens a new terminal, which has no cached password.
 
 X reads `xorg.conf.d` only when it starts. `--reset`, or deleting the saved
 file, changes the live matrix, but X keeps the config it started with. Each time
