@@ -4457,3 +4457,30 @@ was rebooted from another session during the run. Input and a listening check ar
   `aess.monitor` for 3 s: RMS 1733, peak 6287 (s16). The reboot came during the next command.
 - **Launcher:** `cp: cannot stat '/mnt/dbp/union/zsnes/pyrainput.sav'`; `pyrainputctl overload` with no file printed
   its usage. The vendor `sudoers.d/pyrainput` NOPASSWD entry covers the call.
+
+## 2026-11-28 — release image draft r8 on a Pyra
+
+Draft `image-2026.12-r8`: `pyra-trixie-release-b3765ec3f71f.img.xz`, built by Release image run 46088255513 (green,
+8m53s) with kernel run 45958723755 (`kernel-5.6.19-r5`), from the public export of `b3765ec3f71f`. It is r7 plus
+fix 36; r7 was never published.
+
+- **Download:** `sha256sum -c` OK; `gh attestation verify ... --signer-workflow .../release-image.yml` exited 0.
+- **Written from the Pyra:** the r7 card (left, `mmcblk1`) wrote it to the right slot (`mmcblk3`, type `SD`; eMMC
+  `mmcblk0`, type `MMC`) with `pyra-image-write.sh`: read-back identical, 17 min 13 s including `unxz` (measured).
+  The card then went into the left slot alone.
+- **Grow:** `df /` 239G. The grow log in `/run` was gone by the time of the check (second boot), and the
+  initramfs's output is not in the persistent journal.
+- **First boot (fix 33):** `pyra-first-boot.service` 02:23:32 to 02:24:00; `chpasswd` changed `pyra`'s password at
+  02:23:59 (the usual "no old password" keyring line). At the first login, `stashed password` then `unlocked login
+  keyring`; `login.keyring` 105 bytes, 02:24. Host keys made 02:23:35; machine-id set; `systemd-firstboot` masked.
+- **Fix 36 in a real upgrade:** the owner ran `apt upgrade` at 02:26:37 (ended 02:34:07). The initramfs-tools
+  trigger rebuilt `initrd.img-5.6.19-pyradef` (02:33:48) and then `initrd.img-5.6.19-m4-kbdled` (02:34:05).
+  `update_initramfs=all` on the card as prep wrote it. Reboot after: `running`, no failed units.
+- **Root (fix 2):** `root L 2026-02-01`, hash `!$y$`, both sulogin-force drop-ins.
+- **Fix 31:** `Prepared : commit b3765ec3f71f, 2026-11-28, kernel-5.6.19-r5, release image`; `l5; default l5`;
+  kernel `#10 ... Fri Nov 27 07:29:45 UTC 2026`; packages as r6 but pyra-hacks 0.38+pyra6 and pyra-settings 0.19.
+- **Other fixes present:** `dpkg --audit` empty, pyra packages verify clean but fix 21's patched library
+  (`fixed`); thermal guard silent; xkb diversion (28); `GSK_RENDERER=cairo` in marco's environment (34); `apt_pkg`
+  3.0.4 imports and `dbp-cmd ping` exits 0 (32); touchscreen fuzz 5 (30); `pyra_volumed` linked into
+  `multi-user.target.wants` (35); vibra from `kernel/`, taint 512, `min_code` 32, `max_code` 56. Xorg logged no
+  `(EE)`. Not re-run: the GLES2 smoke test (it passed on the r7 card after the same upgrade).
