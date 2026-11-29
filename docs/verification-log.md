@@ -4484,3 +4484,43 @@ fix 36; r7 was never published.
   3.0.4 imports and `dbp-cmd ping` exits 0 (32); touchscreen fuzz 5 (30); `pyra_volumed` linked into
   `multi-user.target.wants` (35); vibra from `kernel/`, taint 512, `min_code` 32, `max_code` 56. Xorg logged no
   `(EE)`. Not re-run: the GLES2 smoke test (it passed on the r7 card after the same upgrade).
+
+## 2026-11-28 — what the AESS does with a 44.1 kHz stream (R143)
+
+Card: the r6 release card, alone in the left slot. Kernel `5.6.19-m4-kbdled-44k1`
+(`pc/pyra-crossbuild.sh kernel-m4-kbdled-44k1`: the shipped m4-kbdled build without
+`experiments/aess/0029`, with 0026 and 0030), slot `l1`, booted once with
+`pyra-boot-kernel.sh debug l1 --once`; `l5` stayed the base. With 0029 out,
+`aplay --dump-hw-params` on `hw:L15,5` offers `RATE: [44100 48000]`.
+
+Method: PulseAudio's sink suspended (`pactl suspend-sink aess 1`); 1 kHz sines
+(0.3 FS, stereo, S16_LE) played with `aplay -D hw:L15,5`; the headphone jack into
+the PC's analog line-in, recorded with `parecord` at 48 kHz, input at 10 % so the
+tone sat at about 0.25 FS (at 25 % and 60 % it clipped); analysed with
+`pc/aess-measure/analyse-tone.py`, which now prints the measured peak. Timing with
+`experiments/aess/pcm-rate.sh`.
+
+| stream | measured pitch | wall time | `hw_ptr` | residue (all but the tone) | strongest other component |
+| --- | --- | --- | --- | --- | --- |
+| 48 kHz on `hw:L15,5` | 999.93 Hz | 10.07 s for 10 s | 47 980 frames/s | -69.9 dB | -74 dB at 2 kHz |
+| 44.1 kHz on `hw:L15,5` | 999.91 Hz | 60.10 s for 60 s (10.12 s for 10 s) | 44 053 (44 028) frames/s | -43.5 dB | -47 dB at 891.5 Hz, -48 dB at 1108.3 Hz |
+| 44.1 kHz via PulseAudio, `speex-float-1` into the 48 kHz sink | 999.93 Hz | | | -68.1 dB | |
+
+Result: the "8.84% fast" in `reports/letux-aess-44k1.md`, worked out from code, is
+wrong. The DSP's 44.1 kHz ping-pong task converts onto the 48 kHz schedule at the
+right speed. The conversion is coarse: sidebands at 1000 Hz +/- n x 108.3 Hz
+(n = 1 to 5, -47 to -74 dB); 108.33 Hz is (48000 - 44100) / 36. 0029 stays:
+PulseAudio's resampler leaves about 25 dB less residue. The report, 0029's message
+and comment, `audio.md`, `kernel-changes.md` and `known-limitations.md` now say so.
+
+Notes from the run:
+- The line-in cable plugged in while the card was running did not register:
+  `Headset Stereophone Jack` stayed off and, during a `hw:` playback, every
+  headset DAPM widget stayed Off, so nothing reached the jack. After a reboot with
+  the cable already in, the jack read on and the path powered. Plug the cable in
+  before booting for these measurements.
+- A second trixie card in the other slot during the first boot into `l1` shares
+  the disk id (troubleshooting.md "Two cards"); that boot was not used. The run
+  above is from a boot with the r6 card alone.
+- Before the reboot, right-click on the sound icon was dead: X had button 1
+  stuck down (troubleshooting.md, "Right-click does nothing on tray icons").

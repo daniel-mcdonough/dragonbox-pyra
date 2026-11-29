@@ -95,9 +95,16 @@ With mmap on, every stream PulseAudio resamples -- most music, and games at
 record, while 48 kHz test tones sound perfect (development log section 35).
 
 **48 kHz only, and 44.1 kHz is resampled in software.** The engine has one
-timebase; 44.1 kHz would need the event counter and McPDM retimed together and
-nothing in the driver does that, so a 44.1 kHz stream came out 8.84% fast. The
-kernel no longer advertises 44100 (`experiments/aess/0029`). The sink is pinned
+timebase; native 44.1 kHz would need the event counter and McPDM retimed
+together, and nothing in the driver does that. Offered 44.1 kHz, the DSP
+converts it onto the 48 kHz schedule itself: measured 2026-11-28 on a kernel
+without 0029, a 1 kHz tone at 44.1 kHz on `hw:L15,5` came out at 999.91 Hz and
+a 60 s clip took 60.10 s, so the speed is right (the "8.84% fast" once written
+here came from reading the code and was wrong). The conversion is coarse:
+sidebands every 108.3 Hz around the tone, the worst at -47 dB, -43.5 dB of
+residue in all, against -68.1 dB for `speex-float-1` into the 48 kHz sink and
+-69.9 dB for a native 48 kHz tone (`verification-log.md`, 2026-11-28). So the
+kernel still doesn't advertise 44100 (`experiments/aess/0029`). The sink is pinned
 at 48000 and PulseAudio converts 44.1 kHz material with `speex-float-1` — not
 `trivial`, which aliases audibly. Before the resampler change a 44.1 kHz song
 into a 48 kHz sink measured 9% of a core; that has not been re-measured with
@@ -106,8 +113,8 @@ One forum report suggests the old Letux 3.15 AESS kernel may have played
 44.1 kHz in the DSP: "playing a 96 kHz audio sample consumes around 1-2% cpu
 ... same with a 44.1 kHz audio sample" (Risca, 2024-12-01,
 https://pyra-handheld.com/boards/posts/1720836/). It doesn't say whether the
-stream ran at its native rate or at the right speed, so read the 3.15
-`omap-audio` branch before calling 44.1 kHz impossible.
+stream ran at its native rate or at the right speed. The measurement above
+fits the second: the DSP converts, cheaply and coarsely.
 
 **Headphones versus speakers is a port, switched at the codec.** In the DSP,
 DL1 feeds the headset and DL2 the handsfree amplifier, and both DSP paths stay

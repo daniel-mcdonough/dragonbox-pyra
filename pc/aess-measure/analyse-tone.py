@@ -53,6 +53,13 @@ def analyse(fn, f0, label=None):
     print("\n=== %s  (source %d Hz, window %.2f-%.2f s)"
           % (label or fn, f0, (mid-half)/fs, (mid+half)/fs))
     print("    fundamental        %7.1f dB" % at(f0))
+    # Where the tone actually is, which is not always f0: a stream played at
+    # the wrong rate moves it (48000/44100 puts 1000 Hz at 1088.4 Hz).
+    # Parabolic interpolation on the log spectrum, for well under a bin.
+    k = np.argmax(np.where(sel, sp, 0))
+    la, lb, lc = np.log(sp[k-1:k+2] + 1e-20)
+    pk = f[k] + (la - lc) / (2 * (la - 2*lb + lc)) * (f[1] - f[0])
+    print("    peak at            %8.2f Hz  (%.4f x source)" % (pk, pk / f0))
     worst = None
     for n in range(1, 5):
         for sgn in (-1, 1):

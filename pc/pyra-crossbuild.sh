@@ -20,6 +20,8 @@
 #                                            scheduler statistics (schedstat)
 #   ./pyra-crossbuild.sh kernel-m4-kbdled-test   m4-kbdled exactly, under its own
 #                                            release name, to try a change beside it
+#   ./pyra-crossbuild.sh kernel-m4-kbdled-44k1   m4-kbdled without 0029 (44.1 kHz offered
+#                                            again), to measure the AESS speed error
 #   ./pyra-crossbuild.sh pyra-hacks [REF]    pyra-hacks from ../pyra-hacks, the pyra
 #                                            integration branch unless REF says otherwise
 #   ./pyra-crossbuild.sh pyrainput           funkeymonkey-pyrainput with patches/userspace/
@@ -291,8 +293,11 @@ build_kernel() {
 #       it in, NAME=m builds it as a module, -NAME turns it off. Each is
 #       checked afterwards, because olddefconfig silently drops anything
 #       whose dependencies are unmet and can select a disabled one back on.
+#   $5  patch file names to leave out of the gathered set, space separated,
+#       empty for none: to try a set without one of its patches. Each must
+#       be in the set, so a renamed patch fails instead of silently staying.
 build_kernel_variant() {
-	local suffix=$1 patchdirs=$2 srcdir=$3 extracfg=${4:-} pd
+	local suffix=$1 patchdirs=$2 srcdir=$3 extracfg=${4:-} drop=${5:-} pd
 	local dir=$BUILD_DIR/kernel
 	fetch "$KERNEL_DSC" "$KERNEL_SHA" "$dir"
 	rm -rf "$dir/patches"
@@ -312,6 +317,10 @@ build_kernel_variant() {
 			fi
 		done
 	fi
+	for pd in $drop; do
+		[ -f "$dir/patches/$pd" ] || die "$pd is not in the patch set"
+		rm "$dir/patches/$pd"
+	done
 	[ -d "$dir/$srcdir" ] || run debian:bookworm "$dir" '
 		apt-get update -qq
 		apt-get install -y --no-install-recommends dpkg-dev >/dev/null
@@ -575,6 +584,16 @@ build_kernel_m4_kbdled_test() { build_kernel_variant m4-kbdled-test \
 	"$M4_KBDLED_PATCHES" src-m4-kbdled-test \
 	"$M4_KBDLED_CONFIG $M4_KBDLED_ASKED -FW_LOADER_USER_HELPER_FALLBACK"; }
 
+# The shipped kernel without 0029, so the AESS playback front ends offer
+# 44.1 kHz again. It exists to measure what a 44.1 kHz stream on hw: actually
+# does (reports/letux-aess-44k1.md): 0026 and 0030 stay in, so their faults
+# don't mix into the result. Not for everyday use: 44.1 kHz on it is the very
+# thing under test.
+build_kernel_m4_kbdled_44k1() { build_kernel_variant m4-kbdled-44k1 \
+	"$M4_KBDLED_PATCHES" src-m4-kbdled-44k1 \
+	"$M4_KBDLED_CONFIG $M4_KBDLED_ASKED -FW_LOADER_USER_HELPER_FALLBACK" \
+	0029-asoc-ti-aess-do-not-advertise-44-1-khz.patch; }
+
 case "${1:-}" in
 	ddx)          shift; build_ddx ;;
 	pyra-hacks)   shift; build_pyra_hacks "$@" ;;
@@ -591,7 +610,8 @@ case "${1:-}" in
 	kernel-m4-kbdled) shift; build_kernel_m4_kbdled ;;
 	kernel-m4-kbdled-sched) shift; build_kernel_m4_kbdled_sched ;;
 	kernel-m4-kbdled-test) shift; build_kernel_m4_kbdled_test ;;
+	kernel-m4-kbdled-44k1) shift; build_kernel_m4_kbdled_44k1 ;;
 	kernel-m4demo) shift; build_kernel_m4demo ;;
 	kernel-jack)  shift; build_kernel_jack ;;
-	*)            die "usage: $0 ddx | pyra-hacks [REF] | pyrainput | kernel [make target...] | kernel-debug | kernel-fix | kernel-c2 | kernel-freq | kernel-oc | kernel-m4 | kernel-m4-uprobe | kernel-m4-uprobe-kprobe | kernel-m4-kbdled | kernel-m4-kbdled-sched | kernel-m4-kbdled-test | kernel-m4demo | kernel-jack" ;;
+	*)            die "usage: $0 ddx | pyra-hacks [REF] | pyrainput | kernel [make target...] | kernel-debug | kernel-fix | kernel-c2 | kernel-freq | kernel-oc | kernel-m4 | kernel-m4-uprobe | kernel-m4-uprobe-kprobe | kernel-m4-kbdled | kernel-m4-kbdled-sched | kernel-m4-kbdled-test | kernel-m4-kbdled-44k1 | kernel-m4demo | kernel-jack" ;;
 esac

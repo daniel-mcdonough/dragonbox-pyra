@@ -1983,6 +1983,27 @@ The keycodes were injected through a uinput keyboard, the same path the
 daemon uses, so the daemon's Fn+key-to-keycode step is taken from its
 source (`pyraKeyMap.cpp`), not pressed by hand.
 
+## Right-click does nothing on tray icons (X thinks the left button is held)
+
+**Symptom.** Right-clicking the sound icon (or another tray icon) opens nothing,
+though the icon is there and its tooltip works.
+
+**Cause.** X's master pointer reports button 1 held while nothing is pressed.
+GTK sees the right-click with the left button "down" in its state, decides it is
+not a context-menu click, and never asks the icon for its menu. Seen once,
+2026-11-28 on the r6 card, after a long session; what left the button down is
+not known. The kernel showed no button or touch down on any input device, and
+no X input device held it either: disabling and re-enabling the touchscreen,
+the pyraInput mouse and the game buttons, a tap on the screen and a synthetic
+left click all left it stuck.
+
+**Check.** From a terminal in the session, `python3` with `libXi`'s
+`XIQueryPointer` on device 2 (the Virtual core pointer) lists button 1 in its
+button mask. (`xinput` is not installed on the card; the core `XQueryPointer`
+mask reads 0 and does not show it.)
+
+**Fix.** Log out and back in, or reboot. That restarts X, which clears it.
+
 ## Touchscreen calibration does nothing, or the pointer jitters while the stylus is held
 
 **Calibration.** X drives the TSC2007 with the libinput driver. libinput takes

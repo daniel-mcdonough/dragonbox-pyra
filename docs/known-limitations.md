@@ -76,8 +76,9 @@ worse.
 
 The hardware *does* have an answer: the AESS audio DSP takes 48 kHz `S16_LE`
 natively. It is live silicon and the reason the codec has an 88200 mode and a
-96000 mode at all. Its 44.1 kHz mode did not play and is no longer advertised
-(`experiments/aess`, 0029), so 44.1 kHz material is still resampled, to 48 kHz.
+96000 mode at all. Its 44.1 kHz mode converts in the DSP, coarsely (sidebands
+47 dB down), and is no longer advertised (`experiments/aess`, 0029), so 44.1 kHz
+material is resampled by PulseAudio, to 48 kHz.
 It is driven only by this repository's patches. With them PulseAudio's own CPU
 on a 48 kHz file fell from 12% of a core to 4% (measured; the header of
 `device/pulse/pyra-aess.pa`). See `docs/audio.md`.

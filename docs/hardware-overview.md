@@ -223,9 +223,10 @@ EXA hooks for them are enabled. Rotation is done by the TILER in the display
 controller at no CPU cost. The CPU-side 2D paths people assume they need to
 avoid are largely already avoided.
 
-**There is a real audio DSP.** The AESS can take 44.1 and 48 kHz streams
-natively and feed the codec, removing the resample that otherwise costs 15–18%
-of a core. It is live silicon; this repository's patches are what drive it.
+**There is a real audio DSP.** The AESS takes 48 kHz streams natively and
+feeds the codec, removing the resample that otherwise costs 15–18% of a core.
+It can take 44.1 kHz too, but converts it coarsely, so the kernel offers only
+48 kHz (`audio.md`). It is live silicon; this repository's patches are what drive it.
 
 **4 GB is a lot for this class of machine.** Memory *capacity* is not a
 constraint. Memory *bandwidth* and *TLB reach* are. Trading space for traffic is

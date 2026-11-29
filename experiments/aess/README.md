@@ -70,6 +70,13 @@ run against a real firmware file with no kernel involved:
 and 8-bit stores and reads it back, which is how 0032's premise was measured.
 On a kernel with 0032 it fails at `mmap_begin`, which is the point.
 
+`pcm-rate.sh` plays a clip straight to an AESS PCM (`hw:L15,5` by default) and
+prints the `hw_ptr` advance in frames per second and the wall time. With
+`pc/aess-measure/analyse-tone.py` on a recording of the jack, it measured what
+the DSP does with 44.1 kHz on a kernel without 0029
+(`pc/pyra-crossbuild.sh kernel-m4-kbdled-44k1`): the right speed, coarse
+conversion (`reports/letux-aess-44k1.md`).
+
 The sections below describe 0013-0016 as they were written, before anything
 had booted.
 

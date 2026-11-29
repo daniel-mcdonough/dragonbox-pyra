@@ -206,7 +206,7 @@ expect on it.
 **Every other `kernel-*` target is a developer build:** `kernel`,
 `kernel-debug`, `kernel-fix`, `kernel-c2`, `kernel-freq`, `kernel-oc`,
 `kernel-m4`, `kernel-m4demo`, `kernel-m4-uprobe`, `kernel-m4-uprobe-kprobe`,
-`kernel-m4-kbdled-sched`, `kernel-m4-kbdled-test` and `kernel-jack`.
+`kernel-m4-kbdled-sched`, `kernel-m4-kbdled-test`, `kernel-m4-kbdled-44k1` and `kernel-jack`.
 `kernel-m4-kbdled-test` is the shipped build under the release name
 `5.6.19-m4-kbdled-test`, for trying a patch in a spare slot beside the shipped
 kernel (the installer will not install over a running release of the same
