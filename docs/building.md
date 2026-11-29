@@ -1034,13 +1034,35 @@ A second job, the only one allowed to write to the repository, checks the
 tag at the commit built, with the `.img.xz`, both `.sha256` files and the
 `.info` attached, and the `.info` in the notes. A draft is visible only to the
 repository's maintainers, and the tag does not exist until the draft is
-published. Write the image to a card from the draft and boot it on a Pyra
-(the forced password change, new host keys, the grow). Only then publish the
-draft from the Releases page. The tag is checked before the build starts, so
+published. Write the image to a card from the draft, boot it on a Pyra and
+check it (below). Only then publish the draft from the Releases page. The tag is checked before the build starts, so
 a name not starting with `image-` fails at once rather than after the build. The
 prefix also keeps it clear of `kernel-*`, which starts the Kernel release
 workflow when the tag is created. Without `release_tag`, the workflow publishes
 nothing.
+
+**Checking a draft on a Pyra.** After the first boot (the password window, the
+first login), run the release check from the PC with the draft's `.info`:
+
+    ./pc/pyra-release-check.sh --sudo --info pyra-trixie-release-<commit>.info pyra@<address>
+
+It copies `device/pyra-release-check` to the card, runs it as root (`--sudo`
+asks for the password chosen at first boot) and removes the copy. Each line is
+PASS, FAIL, SKIP or NOTE, and it exits 1 on any FAIL. It reads only. It checks
+the boot entry and kernel, the system state and failed units, the grow (the
+partition and filesystem fill the card; on the first boot also the grow log's
+capacity check and both fsck runs, which are gone from `/run` after a reboot,
+so run it before rebooting), the first-boot facts (host keys and machine-id
+not the vendor's, `systemd-firstboot` masked, the password set), root locked
+with the sulogin-force drop-ins, the prep marker against the `.info`'s commit
+and release flag, the pinned package versions against the `.info`, the dpkg
+guards and fixes 6, 7, 14, 21, 28, 30, 32, 34, 35 and 36. Changes prep doesn't
+make (a NOPASSWD sudo line, another kernel in `/boot`) print as NOTE, not FAIL.
+Without `--sudo` the root-only checks SKIP, unless the card's sudo needs no
+password. It ends with a checklist for a person at the Pyra: the password
+window, windows drawing, the rumble motor felt, the console rescue shell and a
+password change at the greeter. Record the output and the checklist in
+`verification-log.md`.
 
 **Checking a download.** A `.sha256` beside a file only shows that the file
 arrived intact. Anyone who re-hosts a modified image can publish matching

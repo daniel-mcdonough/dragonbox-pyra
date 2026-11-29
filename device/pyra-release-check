@@ -1,0 +1,302 @@
+#!/bin/bash
+#
+# pyra-release-check — check a booted release card against what prep made it,
+# and print what only a person can check.
+#
+#   pyra-release-check [--info FILE]
+#   sudo pyra-release-check [--info FILE]
+#
+#   --info FILE   the release's .info (beside the .img.xz in the release). The
+#                 prep commit, the release flag, the user and the package
+#                 versions are checked against it. Without it those checks
+#                 SKIP and the rest still run.
+#
+# Each line is PASS, FAIL, SKIP or NOTE. Exit 1 if anything FAILed, else 0;
+# 2 for a usage error. Reads only and changes nothing. A few checks (the root
+# password, the grow log, sudoers, the thermal fixes) need root: run it with
+# sudo, or they SKIP. Where sudo works without a password it is used for those
+# reads on its own.
+#
+# Meant for the first boots of a release draft, before normal use. NOTE lines
+# are changes prep doesn't make that a card in use picks up (a NOPASSWD sudo
+# line, a test kernel in another boot slot); they don't fail the run.
+# pc/pyra-release-check.sh runs this on a card over ssh. docs/building.md,
+# "Checking a draft on a Pyra", says when.
+
+# pass, fail, skip and note always return 0, so A && pass || fail is safe.
+# shellcheck disable=SC2015
+set -u
+# modinfo, dpkg-divert and lsinitramfs live in sbin, off a user's PATH.
+PATH=$PATH:/usr/sbin:/sbin
+
+INFO=
+case ${1:-} in
+'') ;;
+--info) [[ $# -eq 2 && -r $2 ]] || { echo "usage: pyra-release-check [--info FILE]  (FILE must be readable)" >&2; exit 2; }
+        INFO=$2 ;;
+-h|--help) sed -n '2,/^$/s/^# \?//p' "$0"; exit 0 ;;
+*) echo "usage: pyra-release-check [--info FILE]" >&2; exit 2 ;;
+esac
+
+MARKER=/etc/dragonbox-pyra-prep
+# Fix 23's pins: the vendor image's host keys (SHA-256 of each public key's
+# blob) and machine-id, the same on every card written from it.
+VENDOR_HOSTKEY_SHA256="8afea21d337129e9dd867412655b2ae64b77e31902ac828a586563e196d23adc a8f167d3f1130406814faf10587f05e39cf4ab1bb822c7d15e80775f3071b560 945bc5a69d4c491903bd749a9e2455d9ee0cb1dcd1a237a0c60324757067abbe"
+VENDOR_MACHINE_ID=79a963ec48d841ac8059acf6d6c75649
+
+NPASS=0 NFAIL=0 NSKIP=0 NNOTE=0
+pass() { printf 'PASS  %s\n' "$*"; NPASS=$((NPASS + 1)); }
+fail() { printf 'FAIL  %s\n' "$*"; NFAIL=$((NFAIL + 1)); }
+skip() { printf 'SKIP  %s\n' "$*"; NSKIP=$((NSKIP + 1)); }
+note() { printf 'NOTE  %s\n' "$*"; NNOTE=$((NNOTE + 1)); }
+head_() { printf '\n== %s\n' "$*"; }
+# check NAME CONDITION...: PASS or FAIL on a test's exit status.
+check() { local name=$1; shift; if "$@"; then pass "$name"; else fail "$name"; fi; }
+
+# Root reads: as root directly, else through sudo if it needs no password.
+if [[ $EUID -eq 0 ]]; then AS_ROOT=()
+elif sudo -n true 2>/dev/null; then AS_ROOT=(sudo -n)
+else AS_ROOT=(none)
+fi
+have_root() { [[ ${AS_ROOT[0]:-} != none ]]; }
+asroot() { "${AS_ROOT[@]}" "$@"; }
+NEEDROOT="needs root: run with sudo"
+
+# One key from a key=value file, read as text and never sourced.
+kv() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1; }
+
+USER_=pyra
+[[ -n $INFO ]] && USER_=$(kv "$INFO" user)
+USER_=${USER_:-pyra}
+
+head_ "Kernel and boot entry"
+echo "      kernel $(uname -r) $(uname -v)"
+if [[ -x /usr/local/bin/pyra-info ]]; then
+    entry=$(/usr/local/bin/pyra-info 2>/dev/null | sed -n 's/^Boot entry : //p')
+    echo "      boot entry $entry"
+    ran=${entry%%;*} dflt=${entry##*default }
+    if [[ $ran == "$dflt" ]]; then pass "booted from the default entry ($dflt)"
+    else fail "booted from '$ran', not the default entry '$dflt' (a one-shot or a fallback boot; reboot and run again)"
+    fi
+    [[ $dflt == l5 ]] && pass "default entry is l5, fix 19's slot" || fail "default entry is $dflt, not fix 19's l5"
+else
+    fail "pyra-info missing (fix 31)"
+fi
+# Fix 19's kernel and the stock fallback are what a release ships; anything
+# else in /boot came later.
+for k in /boot/vmlinuz-*; do
+    r=${k#/boot/vmlinuz-}
+    case $r in 5.6.19-m4-kbdled|5.6.19-pyradef) ;; *) note "kernel $r installed beside the release's (not from prep)" ;; esac
+done
+
+head_ "System state"
+state=$(timeout 180 systemctl is-system-running --wait 2>/dev/null)
+[[ $state == running ]] && pass "is-system-running: running" || fail "is-system-running: ${state:-no answer in 180 s}"
+failed=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd' ')
+[[ -z $failed ]] && pass "no failed units" || fail "failed units: $failed"
+[[ $(systemctl get-default) == graphical.target ]] && pass "default target graphical.target" \
+    || fail "default target is $(systemctl get-default)"
+check "graphical.target active" systemctl -q is-active graphical.target
+for u in pyrainput.service pyra-thermal.service pyra_volumed.service; do
+    check "$u active" systemctl -q is-active "$u"
+done
+# Fix 35: the daemon also hangs off multi-user.target, so `systemctl default`
+# after rescue mode brings it back.
+check "fix35: pyra_volumed.service wanted by multi-user.target" \
+    test -L /etc/systemd/system/multi-user.target.wants/pyra_volumed.service
+
+head_ "Root filesystem grow (--grow-on-boot, docs/grow-rootfs.md)"
+part=$(findmnt -no SOURCE /)
+pname=${part#/dev/} disk=/sys/class/block/${pname%p[0-9]*}
+if [[ -r $disk/size && -r /sys/class/block/$pname/start ]]; then
+    dsz=$(cat "$disk/size") pst=$(cat "/sys/class/block/$pname/start") psz=$(cat "/sys/class/block/$pname/size")
+    [[ $((pst + psz)) -eq $dsz ]] && pass "$pname ends at the end of the card ($((dsz / 2097152)) GiB)" \
+        || fail "$pname ends at sector $((pst + psz)), the card has $dsz"
+    fsb=$(df -B1 --output=size / | tail -1 | tr -d ' ')
+    [[ $((fsb * 100 / 512)) -ge $((psz * 99)) ]] && pass "root filesystem fills $pname (df / $((fsb / 1073741824)) GiB)" \
+        || fail "root filesystem $((fsb / 1073741824)) GiB on a $((psz / 2097152)) GiB partition"
+else
+    fail "cannot read the geometry of $part"
+fi
+LOG=/run/initramfs/pyra-grow-root.log
+if ! have_root; then
+    skip "grow log: $NEEDROOT"
+elif ! glog=$(asroot cat "$LOG" 2>/dev/null); then
+    skip "grow log: $LOG is absent"
+elif grep -q '^done: ' <<<"$glog"; then
+    # The first boot's log, still in /run.
+    grep -q '^capacity check passed' <<<"$glog" && pass "grow: capacity check passed" || fail "grow: no passed capacity check in $LOG"
+    grep -q 'found damage\|^WARNING' <<<"$glog" && fail "grow: fsck.f2fs reported a problem (see $LOG)" \
+        || pass "grow: fsck.f2fs clean before and after the resize"
+    pass "grow: $(grep '^done: ' <<<"$glog")"
+elif grep -q '^nothing to do' <<<"$glog"; then
+    skip "grow: capacity check and fsck ran on an earlier boot; this boot's log only says '$glog'"
+else
+    fail "grow log ends: $(tail -1 <<<"$glog")"
+fi
+
+head_ "First boot (fixes 23, 33)"
+n=0 vendor=0
+for pub in /etc/ssh/ssh_host_{rsa,ecdsa,ed25519}_key.pub; do
+    [[ -r $pub ]] || continue
+    n=$((n + 1))
+    blob=$(awk '{print $2; exit}' "$pub" | base64 -d 2>/dev/null | sha256sum | cut -d' ' -f1)
+    [[ " $VENDOR_HOSTKEY_SHA256 " == *" $blob "* ]] && vendor=$((vendor + 1))
+done
+if [[ $n -ne 3 ]]; then fail "fix23: $n of 3 ssh host keys"
+elif [[ $vendor -gt 0 ]]; then fail "fix23: $vendor ssh host key(s) are the vendor image's, shared by every card"
+else pass "fix23: ssh host keys are this card's own ($(stat -c %y /etc/ssh/ssh_host_ed25519_key.pub | cut -d. -f1))"
+fi
+mid=$(cat /etc/machine-id 2>/dev/null)
+if [[ ! $mid =~ ^[0-9a-f]{32}$ ]]; then fail "fix23: /etc/machine-id is '${mid}'"
+elif [[ $mid == "$VENDOR_MACHINE_ID" ]]; then fail "fix23: /etc/machine-id is the vendor image's"
+else pass "fix23: machine-id is this card's own"
+fi
+[[ $(readlink /var/lib/dbus/machine-id) == /etc/machine-id ]] && pass "fix23: /var/lib/dbus/machine-id links to /etc/machine-id" \
+    || fail "fix23: /var/lib/dbus/machine-id is not a link to /etc/machine-id"
+[[ $(readlink /etc/systemd/system/systemd-firstboot.service) == /dev/null ]] && pass "fix23: systemd-firstboot.service masked" \
+    || fail "fix23: systemd-firstboot.service not masked"
+if [[ -e /var/lib/dragonbox-pyra/first-boot-password ]]; then
+    fail "fix33: /var/lib/dragonbox-pyra/first-boot-password is still there: the first boot never set a password"
+else
+    pass "fix33: first-boot password request done (its flag file is gone)"
+fi
+st=$(passwd -S "$USER_" 2>/dev/null | awk '{print $2}')
+[[ $st == P ]] && pass "fix33: $USER_ has a password" || fail "fix33: passwd -S $USER_ says '${st:-?}', not P"
+[[ $(systemctl show -p Result --value pyra-first-boot.service) == success ]] && pass "fix33: pyra-first-boot.service result success" \
+    || fail "fix33: pyra-first-boot.service result $(systemctl show -p Result --value pyra-first-boot.service)"
+
+head_ "Root account (fix 2)"
+if have_root; then
+    s=$(asroot passwd -S root 2>/dev/null | awk '{print $2}')
+    [[ $s == L ]] && pass "fix2: root locked (passwd -S: L)" || fail "fix2: passwd -S root says '${s:-?}'"
+    # shellcheck disable=SC2016  # an awk program
+    h=$(asroot awk -F: '$1 == "root" {print $2}' /etc/shadow)
+    [[ $h == '!'* ]] && pass "fix2: root's shadow hash starts '${h:0:4}'" || fail "fix2: root's shadow hash is not locked"
+else
+    skip "fix2: root password state: $NEEDROOT"
+fi
+for u in rescue emergency; do
+    grep -qx 'Environment=SYSTEMD_SULOGIN_FORCE=1' "/etc/systemd/system/$u.service.d/pyra-sulogin-force.conf" 2>/dev/null \
+        && pass "fix2: $u.service has the sulogin-force drop-in" || fail "fix2: $u.service lacks the sulogin-force drop-in"
+done
+
+head_ "How it was prepared (fix 31)"
+if [[ -r $MARKER ]]; then
+    mc=$(kv "$MARKER" prep) mk=$(kv "$MARKER" kernel) mr=$(kv "$MARKER" release)
+    echo "      prep $mc, $(kv "$MARKER" date), $mk, release=$mr"
+    if [[ -n $INFO ]]; then
+        ic=$(kv "$INFO" repo_commit)
+        [[ -n $mc && $ic == "$mc"* ]] && pass "fix31: prep commit $mc is the .info's" || fail "fix31: prep commit $mc, the .info says $ic"
+        if [[ " $(kv "$INFO" prep_options) " == *" --release "* ]]; then
+            [[ $mr == yes ]] && pass "fix31: release image, as the .info says" || fail "fix31: marker says release=$mr, the .info's prep had --release"
+        else
+            [[ $mr != yes ]] && pass "fix31: not a release image, as the .info says" || fail "fix31: marker says release=yes, the .info's prep had no --release"
+        fi
+    else
+        skip "fix31: prep commit and release flag: no --info"
+    fi
+else
+    fail "fix31: no $MARKER"
+fi
+
+head_ "Pinned packages (fixes 22, 26, 27, 29)"
+if [[ -n $INFO ]]; then
+    while IFS='=' read -r key want; do
+        p=${key#installed_}
+        have=$(dpkg-query -W -f='${db:Status-Abbrev}${Version}' "$p" 2>/dev/null)
+        if [[ $have == ?i* ]]; then have=${have:3}; else have="not installed"; fi
+        [[ $have == "$want" ]] && pass "$p $have" || fail "$p $have, the .info says $want"
+    done < <(grep '^installed_' "$INFO")
+else
+    skip "package versions: no --info"
+fi
+
+head_ "Packages and their guards (fixes 6, 7, 21, 26, 29)"
+a=$(dpkg --audit 2>&1)
+[[ -z $a ]] && pass "dpkg --audit empty" || fail "dpkg --audit: $(head -1 <<<"$a")"
+for g in pyra-input-guard pyra-thermal-guard pyra-wheel-guard pyra-wsegl-guard; do
+    if [[ -r /etc/dpkg/dpkg.cfg.d/$g && -x /usr/local/sbin/$g ]]; then pass "$g hooked into dpkg"
+    else fail "$g: hook /etc/dpkg/dpkg.cfg.d/$g or /usr/local/sbin/$g missing"
+    fi
+done
+w=$(/usr/local/sbin/pyra-wsegl-fdfix.sh status 2>/dev/null | head -1)
+[[ $w == *': fixed' ]] && pass "fix21: $w" || fail "fix21: ${w:-pyra-wsegl-fdfix.sh status gave nothing}"
+if have_root; then
+    for t in pyra-thermal-fix.sh pyra-thermal-ladder.sh; do
+        asroot "/usr/local/sbin/$t" --check >/dev/null 2>&1 && pass "fixes 6/7: $t --check: nothing to do" \
+            || fail "fixes 6/7: $t --check found something to do"
+    done
+else
+    skip "fixes 6/7: thermal --check: $NEEDROOT"
+fi
+
+head_ "Initramfs (fixes 14, 36)"
+u=$(sed -n 's/^update_initramfs=//p' /etc/initramfs-tools/update-initramfs.conf 2>/dev/null)
+[[ $u == all ]] && pass "fix36: update_initramfs=all" || fail "fix36: update_initramfs=${u:-unset}"
+irl=$(lsinitramfs "/boot/initrd.img-$(uname -r)" 2>/dev/null)
+for h in pyra-fw-nofallback pyra-settle-nudge; do
+    grep -q "scripts/init-top/$h\$" <<<"$irl" && pass "fix14: $h in the running kernel's initrd" \
+        || fail "fix14: $h not in /boot/initrd.img-$(uname -r)"
+done
+
+head_ "Rumble (fix 19's kernel)"
+mods=/lib/modules/$(uname -r)
+[[ ! -d $mods/updates ]] && pass "no $mods/updates" || note "$mods/updates exists (a module installed after prep)"
+v=$(modinfo -n twl6040-vibra 2>/dev/null)
+[[ $v == "$mods/kernel/"* ]] && pass "twl6040-vibra from ${v#"$mods"/}" || fail "twl6040-vibra from ${v:-nowhere}"
+
+head_ "Desktop and DBPs (fixes 28, 30, 32, 34)"
+dpkg-divert --list /usr/share/X11/xkb/symbols/pyra 2>/dev/null | grep -q 'pyra.dist' \
+    && pass "fix28: xkb symbols/pyra diverted" || fail "fix28: no diversion of /usr/share/X11/xkb/symbols/pyra"
+ts=$(grep -lx 'TSC2007 Touchscreen' /sys/class/input/event*/device/name 2>/dev/null | head -1)
+if [[ -n $ts ]]; then
+    ev=${ts#/sys/class/input/}; ev=${ev%%/*}
+    fz=$(udevadm info -q property "/dev/input/$ev" 2>/dev/null | sed -n 's/^LIBINPUT_FUZZ_00=//p')
+    [[ $fz == 5 ]] && pass "fix30: touchscreen fuzz 5" || fail "fix30: touchscreen LIBINPUT_FUZZ_00=${fz:-unset}"
+else
+    fail "fix30: no TSC2007 touchscreen"
+fi
+grep -qx 'GSK_RENDERER=cairo' /etc/environment && pass "fix34: GSK_RENDERER=cairo in /etc/environment" \
+    || fail "fix34: no GSK_RENDERER=cairo in /etc/environment"
+mp=$(pgrep -u "$USER_" -x marco | head -1)
+if [[ -z $mp ]]; then
+    skip "fix34: GSK_RENDERER in the session: nobody logged in to MATE"
+elif [[ ! -r /proc/$mp/environ ]] && ! have_root; then
+    skip "fix34: GSK_RENDERER in the session: $NEEDROOT"
+elif tr '\0' '\n' < "/proc/$mp/environ" 2>/dev/null | grep -qx 'GSK_RENDERER=cairo' \
+     || asroot cat "/proc/$mp/environ" 2>/dev/null | tr '\0' '\n' | grep -qx 'GSK_RENDERER=cairo'; then
+    pass "fix34: GSK_RENDERER=cairo in the MATE session (marco's environment)"
+else
+    fail "fix34: the MATE session (marco, pid $mp) lacks GSK_RENDERER=cairo"
+fi
+home=$(getent passwd "$USER_" | cut -d: -f6)
+[[ $(readlink "$home/dragonbox") == /dragonbox ]] && pass "fix32: ~$USER_/dragonbox links to /dragonbox" \
+    || fail "fix32: ~$USER_/dragonbox is not a link to /dragonbox"
+python3 -c 'import apt_pkg' 2>/dev/null && pass "fix32: python3 imports apt_pkg" || fail "fix32: python3 cannot import apt_pkg"
+timeout 20 dbp-cmd ping >/dev/null 2>&1 && pass "fix32: dbp-cmd ping" || fail "fix32: dbp-cmd ping failed"
+
+head_ "Changes made on this card, not by prep"
+if have_root; then
+    nop=$(asroot grep -hE '^[^#]*NOPASSWD: *ALL *$' /etc/sudoers /etc/sudoers.d/* 2>/dev/null)
+    [[ -z $nop ]] && pass "no NOPASSWD: ALL sudo rule" || note "sudoers has '$nop' (prep doesn't ship it)"
+else
+    skip "sudoers: $NEEDROOT"
+fi
+
+head_ "For a person at the Pyra"
+cat <<'EOF'
+      [ ] First boot: the password window came up before the greeter, and the
+          greeter took the password chosen there (fix 33).
+      [ ] Windows draw fully: the menu, pyra-settings, a zenity dialog,
+          Volume Control (fix 34).
+      [ ] The rumble motor is felt: pyra-settings, Rumble page, Test.
+      [ ] Console rescue shell: `sudo systemctl rescue` on the Pyra's own
+          console gives a root shell with no password; `systemctl default`
+          brings the desktop back, and the volume wheel still moves the bar
+          (fixes 2, 35).
+      [ ] The greeter accepts a changed password after `passwd`.
+EOF
+
+printf '\n%d passed, %d failed, %d skipped, %d notes\n' "$NPASS" "$NFAIL" "$NSKIP" "$NNOTE"
+[[ $NFAIL -eq 0 ]]

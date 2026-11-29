@@ -4571,3 +4571,34 @@ PulseAudio utime+stime over 30 s from 5 s in; `ondemand`):
 | `paplay`, the same clip at 48 kHz | 6.9, 6.9 | 7 % |
 
 `speex-float-1` itself: about 4.6 % of a core (the difference of the last two rows).
+
+## 2026-11-28 — `pyra-release-check` on a release card (R139)
+
+The release card in the left slot, alone: prep marker `b3765ec3f71f` (draft r8, the entry above), kernel
+`5.6.19-m4-kbdled` #10 from `l5`, rebooted out of the one-shot `-44k1` test kernel first. The owner's NOPASSWD
+sudo line and the `-44k1` kernel from R143/R144 were on the card; a MATE session was logged in.
+
+- **`pc/pyra-release-check.sh --info pyra-trixie-release-b3765ec3f71f.info`** (as `pyra`; the card's sudo
+  needs no password, so the root reads ran): 50 passed, 0 failed, 1 skipped, 2 notes, exit 0. With `--sudo`:
+  the same. Without `--info`: 43 passed, 3 skipped (prep commit, release flag, package versions). With `sudo`
+  made to fail (a stub first on `PATH`): 39 passed, 6 skipped (grow log, root state, thermal `--check`,
+  sudoers among them), exit 0. The temp directory was gone from the card afterwards.
+- **The skip:** the grow log on a second boot says only `nothing to do: disk 500006912, partition 499480576,
+  filesystem 499349504 sectors`; the capacity check and fsck results are in the first boot's log only.
+- **The notes:** `kernel 5.6.19-m4-kbdled-44k1 installed beside the release's` and the sudoers NOPASSWD line.
+  Neither is from prep, so neither fails the run.
+- **Against R108's entry (r6):** every fact R108 read over ssh that survives a reboot came out the same:
+  `l5; default l5`; running, no failed units, graphical.target; `df /` 238 GiB with p2 ending at the card's
+  last sector; host keys and machine-id not the vendor's (keys dated the first boot, 02:23:35),
+  `systemd-firstboot` masked, the user's password set and the first-boot flag file gone; `root L`, hash
+  `!$y$`, both sulogin-force drop-ins; the prep marker against the `.info`; pyrainput 0.1.19+pyra2,
+  pyra-backlight 0.8, pyra-hacks 0.38+pyra6, pyra-settings 0.19, pyra-sound 0.4 (r8's versions); four dpkg
+  guards; fix 21 `fixed`; both thermal `--check` with nothing to do; xkb diversion, touchscreen fuzz 5,
+  `GSK_RENDERER=cairo` in `/etc/environment` and in marco's environment, `~/dragonbox` link, `apt_pkg`,
+  `dbp-cmd ping`; no `updates/`, vibra from `kernel/`. Plus fixes 35 and 36, which r6 predates. Not covered:
+  R108's first-boot timestamps and keyring lines, and the vibra register trace (the check reads state only).
+- **A wrong `.info` fails:** with the commit set to r6's and pyra-hacks to `+pyra5`, `FAIL  fix31: prep commit
+  b3765ec3f71f, the .info says 4c32dba69c88...` and `FAIL  pyra-hacks 0.38+pyra6, the .info says 0.38+pyra5`,
+  exit 1.
+- **A first run** reported `twl6040-vibra from nowhere`: `modinfo` is in `/sbin`, off a user's `PATH`. The
+  script now adds the sbin directories to its `PATH`.
