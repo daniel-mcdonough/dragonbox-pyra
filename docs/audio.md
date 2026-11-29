@@ -103,18 +103,47 @@ a 60 s clip took 60.10 s, so the speed is right (the "8.84% fast" once written
 here came from reading the code and was wrong). The conversion is coarse:
 sidebands every 108.3 Hz around the tone, the worst at -47 dB, -43.5 dB of
 residue in all, against -68.1 dB for `speex-float-1` into the 48 kHz sink and
--69.9 dB for a native 48 kHz tone (`verification-log.md`, 2026-11-28). So the
-kernel still doesn't advertise 44100 (`experiments/aess/0029`). The sink is pinned
+-69.9 dB for a native 48 kHz tone (`verification-log.md`, 2026-11-28).
+
+*What the residue is* (measured 2026-11-28, tone sweep, same kernel): timing
+jitter, not added noise. The sidebands rise with the tone, about 20 dB per
+decade (first pair -67 dB at 100 Hz, -47 at 1 kHz, -38 at 3 kHz, -34 at 5 kHz,
+-30 at 10 kHz; all residue -64, -43.5, -34, -30, -27 dB), upper and lower
+equal, and the amplitude doesn't move (under 0.01 dB). Demodulated, the
+output's timing wanders about 3.2 us peak to peak (a sixth of a
+48 kHz sample) in a 9.23 ms cycle: a slow curve one way, then a snap back in
+about 1.5 ms. The cycle is 108.35 Hz, (48000 - 44100) / 36, the same at every
+tone frequency and at ALSA periods of 1024 and 1536 frames, so it belongs to
+the firmware's per-loop conversion (11 or 12 input samples per 12-sample
+scheduler loop, with a +/-1 drift correction; the ping-pong descriptor's
+`split_addr1` and `drift_*` fields), not to the host side. The 48 kHz controls
+show no sideband above -95 dB.
+
+*The driver can't fix it.* For a 44.1 kHz stream the driver only switches on
+the firmware's own task list (`tsk_freq[2]` in `omap_aess_init_pp_io_task()`).
+The drift fields are written by the firmware, and the one ASRC set-up the
+driver has (`omap_aess_init_asrc_vx_*`, coefficient tables, ppm drift) belongs
+to the 8/16 kHz voice ports. Nothing for MM_DL at 44.1 kHz is left unset. A
+cleaner conversion needs other firmware, or native 44.1 kHz (the event counter,
+twl6040 PLL and McPDM moved to the 88.2 kHz family together; not attempted).
+
+*What the DSP saves* (measured 2026-11-28, a 40 s 44.1 kHz clip, CPU of player
+plus PulseAudio over 30 s, `ondemand`): straight to `hw:L15,5`, 1.2% of a core;
+through PulseAudio with `speex-float-1`, 11.5%; through PulseAudio at 48 kHz
+(no resampling), 6.9%. So `speex-float-1` itself costs about 4.6% of a core
+(the difference), and most of the 11.5% is PulseAudio. A kernel offering
+44.1 kHz would save that 4.6% for 25 dB more residue.
+
+So the kernel still doesn't advertise 44100 (`experiments/aess/0029`). The sink is pinned
 at 48000 and PulseAudio converts 44.1 kHz material with `speex-float-1` — not
-`trivial`, which aliases audibly. Before the resampler change a 44.1 kHz song
-into a 48 kHz sink measured 9% of a core; that has not been re-measured with
-`speex-float-1`. Most music is 44.1 kHz, so this is the case that matters.
+`trivial`, which aliases audibly. Most music is 44.1 kHz, so this is the case that matters.
 One forum report suggests the old Letux 3.15 AESS kernel may have played
 44.1 kHz in the DSP: "playing a 96 kHz audio sample consumes around 1-2% cpu
 ... same with a 44.1 kHz audio sample" (Risca, 2024-12-01,
 https://pyra-handheld.com/boards/posts/1720836/). It doesn't say whether the
 stream ran at its native rate or at the right speed. The measurement above
-fits the second: the DSP converts, cheaply and coarsely.
+fits the second: the DSP converts, cheaply and coarsely, and so does the
+CPU figure (1.2% straight to the PCM, above).
 
 **Headphones versus speakers is a port, switched at the codec.** In the DSP,
 DL1 feeds the headset and DL2 the handsfree amplifier, and both DSP paths stay
@@ -800,8 +829,6 @@ ROMSXGM.BIN -f 2 -p 3 -e 0`, foreground):
 
 ## Open, and untested
 
-* **What `speex-float-1` costs for 44.1 kHz music on the AESS path.** The 9%
-  figure predates it.
 * **Switching back to the speakers on unplug.** Plug-in switches since
   2026-10-24 (above). Unplug is invisible while the headset amplifier is on,
   and the schematic shows no other plug signal: the TS3A227E and the TWL6040

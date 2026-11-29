@@ -4524,3 +4524,50 @@ Notes from the run:
   above is from a boot with the r6 card alone.
 - Before the reboot, right-click on the sound icon was dead: X had button 1
   stuck down (troubleshooting.md, "Right-click does nothing on tray icons").
+
+## 2026-11-28 — the AESS's 44.1 kHz conversion: what the residue is (R144)
+
+Same card, kernel and set-up as R143 above (`5.6.19-m4-kbdled-44k1` from `l1`, cable in before boot,
+`Headset Stereophone Jack` on, PC line-in at 10 %, PulseAudio's sink suspended for the `hw:` runs).
+
+**Tone sweep.** 8 s sines at 0.3 FS, stereo S16_LE, 44.1 kHz and 48 kHz, each played with
+`aplay -D hw:L15,5` and recorded with `parecord` at 48 kHz; analysed from 3 s in with
+`pc/aess-measure/analyse-jitter.py` (Blackman window, 2^18 points, 0.18 Hz bins).
+
+| tone | 44.1 kHz: first pair (f0 -/+ 108.3 Hz) | n = 2 | n = 4 | all residue | 48 kHz: all residue | 48 kHz: strongest sideband |
+| --- | --- | --- | --- | --- | --- | --- |
+| 100 Hz | (below 40 Hz) / -67 dB | -78 | -91 | -64.3 dB | -69.5 dB | -95 dB |
+| 1 kHz | -47 / -46 dB | -58 | -70 | -43.5 dB | -70.1 dB | -96 dB |
+| 3 kHz | -38 / -37 dB | -50 | -61 | -34.1 dB | -70.1 dB | -109 dB |
+| 5 kHz | -34 / -34 dB | -46 | -58 | -30.1 dB | -69.9 dB | -113 dB |
+| 10 kHz | -30 / -30 dB | -43 | -55 | -26.7 dB | -70.1 dB | -112 dB |
+
+- Sidebands rise about 20 dB per decade of f0 (17 dB from 1 to 10 kHz), upper and lower equal: phase
+  modulation. The 48 kHz runs' -70 dB is the line-in's floor plus the 2nd harmonic (-73 dB).
+- Spacing, peak-interpolated at 3, 5 and 10 kHz, n = 1 to 4: 108.34 Hz on the PC clock. The tones read
+  0.92 x 10^-4 low on that clock (9999.08 Hz for 10 kHz), so 108.35 Hz in Pyra time: (48000 - 44100) / 36
+  = 108.33. Nothing at 100 Hz offsets (more than 83 dB under the 108.3 Hz line).
+- Demodulated (analytic signal of the band around f0, phase minus its linear fit, folded at the beat):
+  timing error 3.18-3.34 us p-p at 1 kHz, 2.96-3.18 us at 5 kHz (window choice), about 1 us rms; at 10 kHz
+  2.35 us, the 1.5 kHz demodulation band dropping sidebands above n = 13. Amplitude over the cycle:
+  0.001-0.008 dB p-p. Shape: a slow curve one way over about 7.7 ms, back in about 1.5 ms.
+- ALSA period 1024 against 1536 frames (`--period-size`, buffer 4 periods; the PCM allows 1024-1536 at
+  S16 stereo), 5 kHz tone: the same sidebands to 0.1 dB.
+
+**Driver.** `omap_aess_init_pp_io_task()` (`aess_port.c`) only enables the firmware's 44.1 kHz task list
+(`tsk_freq[2]`) and loads the ping-pong descriptor: `drift_ASRC`/`drift_io` are firmware-written,
+`split_addr1` is the "12/11" split (11 or 12 input samples per 12-sample loop). The ASRC set-up code
+(`omap_aess_init_asrc_vx_dl/ul`, coefficients, ppm drift) serves only VX_DL/VX_UL at 8/16 kHz. Nothing
+for MM_DL at 44.1 kHz is left for the driver to set, so no kernel fix was built.
+
+**CPU** (`experiments/aess/pcm-cpu.sh`; a 40 s 44.1 kHz clip, 440 Hz plus noise; player plus
+PulseAudio utime+stime over 30 s from 5 s in; `ondemand`):
+
+| path | % of one core | system busy (2 cores) |
+| --- | --- | --- |
+| idle | 0.0 | 4 % |
+| `aplay` to `hw:L15,5` at 44.1 kHz | 1.2, 1.2, 1.2 | 4-5 % |
+| `paplay`, 44.1 kHz into the 48 kHz sink (`speex-float-1`) | 11.6, 11.5, 11.7 | 9-10 % |
+| `paplay`, the same clip at 48 kHz | 6.9, 6.9 | 7 % |
+
+`speex-float-1` itself: about 4.6 % of a core (the difference of the last two rows).

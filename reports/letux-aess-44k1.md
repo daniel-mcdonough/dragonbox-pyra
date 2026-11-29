@@ -10,8 +10,9 @@ has been posted anywhere.*
 **Affects:** every 44.1 kHz stream sent to those front ends
 **Severity:** low, a quality issue. A 44.1 kHz stream plays at the right
 speed: the engine stays on its 48 kHz timebase and converts. The conversion
-leaves sidebands every 108.3 Hz around each tone, the strongest 47 dB below it;
-all residue together is 43.5 dB below the tone, against 69.9 dB for the same
+leaves sidebands every 108.3 Hz around each tone, the strongest 47 dB below a
+1 kHz tone and 30 dB below a 10 kHz one (it is timing jitter, so it grows with
+frequency); at 1 kHz all residue together is 43.5 dB below the tone, against 69.9 dB for the same
 tone sent at 48 kHz and 68.1 dB for 44.1 kHz resampled by PulseAudio
 (`speex-float-1`). Measured 2026-11-28 (see *Evidence*). An earlier draft
 said 44.1 kHz played 8.84% fast; that came from reading the code and the
@@ -37,9 +38,9 @@ advertises 88200 next to 96000.
 `omap_aess_init_pp_io_task()` picks the 44.1 kHz ping-pong task
 (`tsk_freq[2]`). That task converts onto the 48 kHz schedule: the stream plays
 at the right speed. It does it coarsely. The residue sits at multiples of
-108.33 Hz from the tone, which is (48000 - 44100) / 36, a period tied to the
-engine's 36-slot schedule, so it looks like a step pattern rather than a
-filtered conversion.
+108.33 Hz from the tone, which is (48000 - 44100) / 36. It is timing jitter
+from the firmware's conversion, about 3.2 us peak to peak in a 9.23 ms cycle,
+and nothing the driver programs changes it (see *What the residue is*).
 
 ## Evidence
 
@@ -68,6 +69,49 @@ event-generator reclock tracked its divisor at a ratio of 0.9193, against
 0.9192 expected. What is missing is the driver path that would call it,
 together with the twl6040 PLL and the McPDM back end.
 
+## What the residue is
+
+Measured 2026-11-28, same setup, tones at 0.3 FS:
+
+| tone | first sideband pair (f0 -/+ 108.3 Hz) | all residue | same tone at 48 kHz |
+| --- | --- | --- | --- |
+| 100 Hz | -67 dB (upper; lower below 40 Hz) | -64.3 dB | -69.5 dB |
+| 1 kHz | -47 / -46 dB | -43.5 dB | -70.1 dB |
+| 3 kHz | -38 / -37 dB | -34.1 dB | -70.1 dB |
+| 5 kHz | -34 / -34 dB | -30.1 dB | -69.9 dB |
+| 10 kHz | -30 / -30 dB | -26.7 dB | -70.1 dB |
+
+- The sidebands rise about 20 dB per decade of tone frequency, the upper and
+  lower ones are equal, and the tone's amplitude varies by under 0.01 dB. That
+  is phase (timing) modulation, not additive error.
+- Demodulating the 1 and 5 kHz tones gives the same timing error: about
+  3.2 us peak to peak (a sixth of a 48 kHz sample period), 1 us rms, repeating
+  every 9.23 ms (108.35 Hz, corrected for the recorder's clock). Within a cycle
+  it drifts one way along a curve, then returns in about 1.5 ms.
+- The cycle doesn't depend on the ALSA period: 1024 and 1536 frames give the
+  same sidebands to 0.1 dB.
+
+**The driver has nothing to tune here.** For a 44.1 kHz stream on MM_DL it
+enables the firmware's own task list (`tsk_freq[2]`) and loads the ping-pong
+descriptor, whose `drift_ASRC` and `drift_io` fields the firmware writes and
+whose `split_addr1` is the "12/11" split for 44.1 kHz (11 or 12 input samples
+per 12-sample scheduler loop). The only ASRC set-up in the driver,
+`omap_aess_init_asrc_vx_dl()` / `_ul()` with their coefficient tables and ppm
+drift, is for the 8/16 kHz voice ports. A cleaner conversion would need
+different firmware, or the native 44.1 kHz timebase described below.
+
+**CPU,** measured on the Pyra, a 40 s 44.1 kHz clip, the player's and
+PulseAudio's CPU over 30 s, `ondemand` governor, two Cortex-A15 cores:
+
+| path | CPU, % of one core |
+| --- | --- |
+| `aplay` straight to the PCM at 44.1 kHz (DSP converts) | 1.2 |
+| PulseAudio, 44.1 kHz stream into the 48 kHz sink, `speex-float-1` | 11.5 |
+| PulseAudio, 48 kHz stream, no resampling | 6.9 |
+
+So the userspace resampler costs about 4.6% of a core (the difference between
+the last two rows); the rest is PulseAudio.
+
 ## Fix
 
 Two options, a choice for the maintainers:
@@ -75,7 +119,7 @@ Two options, a choice for the maintainers:
 - **Advertise 48 kHz only and let userspace resample** (what the Pyra does,
   `experiments/aess/0029`). All three playback front ends become
   `.rates = SNDRV_PCM_RATE_48000,`. A good userspace resampler beats the DSP's
-  conversion by about 25 dB here, at a CPU cost the DSP would have saved.
+  conversion by about 25 dB here, for about 4.6% of a core (measured above).
 - **Keep 44.1 kHz and document the conversion**, for setups where CPU matters
   more than the residue. Then nothing needs changing, but a note at the
   `.rates` lines would stop the next reader taking the advertisement for
@@ -117,13 +161,13 @@ Read at `ccf9ed1222bd2`. First read at the 7.2 merge `2ce199d13232`; the 7.2-to-
 
 ## What is not known
 
-- Whether the residue is the firmware's conversion as designed, or something
-  in the 5.6 forward port (the ping-pong sizing of 0026, the McPDM slot
-  handling of 0030) shaping it. It was measured only with those fixes in.
+- Whether the residue is the firmware's conversion as designed, or the 5.6
+  forward port (the ping-pong sizing of 0026, the McPDM slot handling of
+  0030) shaping it. It was measured only with those fixes in. It doesn't move
+  with the ALSA period, and nothing in the driver's 44.1 kHz set-up is left
+  unset, which points to the firmware.
 - Whether the 7.3 machine driver's `omap_mcpdm_be_hw_params_fixup()` or the
   twl6040 setup does anything with 44.1 that the 5.6 tree did not. Nothing
   found when reading the code, but not traced end to end.
 - Whether the "MM1 Playback" (sDMA) and Tones front ends behave the same way
   as MultiMedia1 LP. Only MultiMedia1 LP was measured.
-- What the DSP's conversion saves in CPU against `speex-float-1` on the same
-  stream. Not measured.
