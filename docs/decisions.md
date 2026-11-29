@@ -55,8 +55,11 @@ working userspace to test (hns, 2024-01-31,
 https://pyra-handheld.com/boards/posts/1717221/). A move also loses AUFS, and
 with it DBP mounting (`dbp.md`): AUFS was in LetuxOS kernels around 2019 but
 "neither stable nor needed ... So we stopped" (hns, 2026-11-09,
-https://pyra-handheld.com/boards/posts/1727201/). The audio side of a move is
-`aess-letux-7.3.md`.
+https://pyra-handheld.com/boards/posts/1727201/). jedi23 hopes the next OS
+release moves to 7.3 with the SGX DDK 1.17 driver, which no longer needs the
+DRI3WSEGL plugin (2026-11-28, https://pyra-handheld.com/boards/posts/1727301/);
+that is a hope, not a tested result, and nothing here has run DDK 1.17. The
+audio side of a move is `aess-letux-7.3.md`.
 
 **Wayland (Weston) instead of X and MATE.** Not tried here. rootshell reports
 "hardware Weston running with rotation", through gl4es on the SGX with
