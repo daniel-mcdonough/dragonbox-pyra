@@ -187,6 +187,14 @@ next `run` recorded "375000 720000 step crash" and soaked 760. The edge depends 
 floor of the SRAMs: 250 MHz ran at 650 mV where 375 MHz hung at 720. 375 MHz is the clock the desktop sits on
 most (60% of an idle boot's time, 250 MHz 28%, 500 MHz 8%: `cpufreq/stats/time_in_state`).
 
+**What the low points save at idle** (`idle/idlewatts.sh`, on battery, 2026-12-02, idle desktop, panel on at
+brightness 10, ondemand; arm A = 250/375/500 MHz at 680/760/780 mV, B = the table, switched live, (ABBA) x4 in
+180 s blocks): **−0.013 W** on block means (A 2.635, B 2.648 W, 0.5% of the total), switch steps −0.014 W
+(sd 0.021, t −1.9, 8 switches). The clock mix held at 250/375/500 = 92% in every block (`time_in_state`, in
+`idle/run.log`). So the gain is a few tens of mW at most and not cleanly above the noise. A first run
+(`idle/*-v1*`) is void: its sampler forked ~11 processes a second, which kept ondemand off the idle clocks
+(its `khz` column showed 0% at 250/375).
+
 **What it can find here.** 750 and 1000 MHz (and 250 and 500) are clean to the module's floor (100 mV under the device tree), so
 on this chip the finder returns floor + margin, not the edge: 880 mV at 750 MHz (10 mV over the hand-picked
 870) and 980 mV at 1000 MHz, 50 mV under TI's fuse. Finding the true edge would need the floor relaxed in
