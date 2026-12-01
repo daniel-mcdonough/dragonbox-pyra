@@ -5,7 +5,8 @@
 # `off` or a reboot with the unit disabled.
 #
 #   pyra-undervolt apply     load the module and set every point in POINTS
-#   pyra-undervolt set KHZ UV   change one point now, while anything runs (UV 0: the table's)
+#   pyra-undervolt set KHZ UV   change one point now, while anything runs (UV 0: the table's,
+#                            UV fused: the chip's fused minimum)
 #   pyra-undervolt off       unload the module: every point back to the table
 #   pyra-undervolt status    the table (kHz, device-tree uV, live uV) and the rail
 #
@@ -17,7 +18,14 @@
 # stress-ng --verify and SoH's frame check; 870 keeps 30 mV over the last
 # step tested. /etc/default/pyra-undervolt may set POINTS to something else;
 # the module itself refuses anything above the device tree, more than 100 mV
-# below it, off the PMIC's 10 mV grid, or above 1000 MHz.
+# below it, off the PMIC's 10 mV grid, or above 1000 MHz unless the chip has a
+# fuse for that point.
+#
+# "KHZ:fused" sets a point to the minimum TI fused into this chip for it,
+# rounded up to the grid (`status` lists them). Only 1000 and 1500 MHz have
+# one (1024 and 1216 mV on the unit measured, against 1050 and 1250). They
+# are TI's per-chip guarantee, about 100 mV above the measured floors; the
+# module refuses to go below them above 1000 MHz.
 #
 # THE MODULE
 #
@@ -76,6 +84,10 @@ neighbour() {
 
 set_point() {
 	khz=$1 uv=$2
+	if [ "$uv" = fused ]; then
+		uv=$(awk -v k="$khz" '$1 == k { print $2 }' $PARAM/fused)
+		[ -n "$uv" ] || die "no fused minimum for $khz kHz on this chip"
+	fi
 	if [ "$(cat $CPU/scaling_cur_freq)" != "$khz" ]; then
 		echo "$khz $uv" > $PARAM/set
 		return
@@ -126,9 +138,9 @@ apply() {
 case "${1:-}" in
 apply)  apply ;;
 set)    [ $# -eq 3 ] || die "usage: pyra-undervolt set KHZ UV"
-        case $2$3 in *[!0-9]*) die "KHZ and UV are numbers" ;; esac
+        case $2${3#fused} in *[!0-9]*) die "KHZ is a number, UV a number or fused" ;; esac
         load; set_point "$2" "$3"; say "$(grep -E "^ *$2 " $PARAM/table)"; rail ;;
 off)    if [ -d $PARAM ]; then rmmod pyra_undervolt; say "unloaded; every point is back to the table"; else say "not loaded"; fi ;;
-status) if [ -d $PARAM ]; then cat $PARAM/table; else say "not loaded (stock voltages)"; fi; rail ;;
+status) if [ -d $PARAM ]; then cat $PARAM/table; echo "fused minimums (kHz uV):"; cat $PARAM/fused; else say "not loaded (stock voltages)"; fi; rail ;;
 *)      sed -n '7,10p' "$0" | sed 's/^# \?//'; exit 2 ;;
 esac

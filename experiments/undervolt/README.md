@@ -114,6 +114,14 @@ unit, OMAP5432 ES2.0 (`ID_CODE` 0x1B99802F), read with `sudo busybox devmem <add
   probe (bypass at low clocks) would need its floors measured again.
 - **`devmem2` reads every address as 0 on this card,** chip ID included. Use `busybox devmem`.
 
+**Applied, 2026-11-30 (R146 step 1).** The module reads both fuses at load (`parameters/fused`, rounded up to
+the grid: 1030 and 1220 mV here) and allows 1500 MHz down to its fuse and no further. `pyra-undervolt set KHZ
+fused`, or `KHZ:fused` in `POINTS`, applies one. On the release card (kernel r5, CI-signed, so the module loads
+with a taint warning): 1210 mV at 1500 and any change at 1250 were refused; `smps123` read 1030000 at 1000 MHz
+and 1220000 at 1500, every other clock unchanged. `stress-ng --cpu 2 --cpu-method all --verify`, 180 s each,
+**0 failures at 1500 MHz** (pyra-thermal bounced it 1500/1250, die 60-79 °C) **and at 1000 MHz** (65-69 °C).
+Watts not measured yet (needs the battery, off the charger). `POINTS` still defaults to the 750 MHz point only.
+
 ## Other units, from the forum (2024)
 
 Not measured here; claims from Askarus's 2024 runs on the vendor OS, worth
@@ -167,7 +175,7 @@ reference that only add takes. The OPP table is shared by both cores
 covers both.
 
 **What it refuses:**
-- points above 1000 MHz;
+- points above 1000 MHz, except down to the chip's fuse where it has one (1500 MHz; see below);
 - any voltage above the device tree's, or more than 100 mV below it;
 - voltages off the Palmas SMPS's 10 mV grid (510 mV + n × 10 mV). The OPP core
   checks the grid when it adds a point, but not when it adjusts one.
