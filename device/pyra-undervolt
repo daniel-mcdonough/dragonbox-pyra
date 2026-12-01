@@ -28,6 +28,10 @@
 # are TI's per-chip guarantee, about 100 mV above the measured floors; the
 # module refuses to go below them above 1000 MHz.
 #
+# pyra-undervolt-find measures this chip's own floors for points at or below
+# 1000 MHz and keeps them in /var/lib/pyra-undervolt/found; `apply` puts them
+# over POINTS, on the kernel they were found on only.
+#
 # THE MODULE
 #
 # pyra_undervolt.ko is built for one kernel (5.6.19-m4-kbdled). A developer
@@ -55,6 +59,7 @@ PARAM=/sys/module/pyra_undervolt/parameters
 CPU=/sys/devices/system/cpu/cpu0/cpufreq
 POINTS="750000:870000 1000000:fused 1500000:fused"
 [ -r /etc/default/pyra-undervolt ] && . /etc/default/pyra-undervolt
+FOUND=/var/lib/pyra-undervolt/found
 
 say() { printf 'pyra-undervolt: %s\n' "$*"; }
 die() { say "$*" >&2; exit 1; }
@@ -129,8 +134,28 @@ load() {
 	fi
 }
 
+# points pyra-undervolt-find soaked replace the same kHz in POINTS, on the
+# kernel they were found on only
+found_points() {
+	[ -r $FOUND ] || return 0
+	FOUND_KERNEL='' FOUND_POINTS=''
+	. $FOUND
+	if [ "$FOUND_KERNEL" != "$(uname -r)" ]; then
+		say "found points are for $FOUND_KERNEL, not $(uname -r): using POINTS"
+		return 0
+	fi
+	for f in $FOUND_POINTS; do
+		new=
+		for pt in $POINTS; do
+			[ "${pt%%:*}" = "${f%%:*}" ] || new="$new $pt"
+		done
+		POINTS="${new# } $f"
+	done
+}
+
 apply() {
 	load
+	found_points
 	for pt in $POINTS; do
 		set_point "${pt%%:*}" "${pt#*:}"
 		say "$(grep -E "^ *${pt%%:*} " $PARAM/table)"
@@ -145,6 +170,7 @@ set)    [ $# -eq 3 ] || die "usage: pyra-undervolt set KHZ UV"
         case $2${3#fused} in *[!0-9]*) die "KHZ is a number, UV a number or fused" ;; esac
         load; set_point "$2" "$3"; say "$(grep -E "^ *$2 " $PARAM/table)"; rail ;;
 off)    if [ -d $PARAM ]; then rmmod pyra_undervolt; say "unloaded; every point is back to the table"; else say "not loaded"; fi ;;
-status) if [ -d $PARAM ]; then cat $PARAM/table; echo "fused minimums (kHz uV):"; cat $PARAM/fused; else say "not loaded (stock voltages)"; fi; rail ;;
+status) if [ -d $PARAM ]; then cat $PARAM/table; echo "fused minimums (kHz uV):"; cat $PARAM/fused; else say "not loaded (stock voltages)"; fi
+        [ -r $FOUND ] && echo "found by pyra-undervolt-find: $(tr '\n' ' ' < $FOUND)"; rail ;;
 *)      sed -n '7,10p' "$0" | sed 's/^# \?//'; exit 2 ;;
 esac

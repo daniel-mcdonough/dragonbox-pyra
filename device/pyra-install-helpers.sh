@@ -69,6 +69,7 @@ pyra-governor-tune.sh               /usr/local/sbin                    0755
 pyra-governor-tune.service          /etc/systemd/system                0644
 pyra-undervolt                      /usr/local/sbin                    0755
 pyra-undervolt.service              /etc/systemd/system                0644
+pyra-undervolt-find                 /usr/local/sbin                    0755
 pyra-thermal-fix.sh                 /usr/local/sbin                    0755
 pyra-thermal-ladder.sh              /usr/local/sbin                    0755
 pyra-thermal-guard                  /usr/local/sbin                    0755

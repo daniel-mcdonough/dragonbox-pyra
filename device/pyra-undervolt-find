@@ -1,0 +1,316 @@
+#!/bin/sh
+#
+# pyra-undervolt-find — find how low this chip's CPU points at or below
+# 1000 MHz will run, step by step, and keep the result for pyra-undervolt.
+#
+#   pyra-undervolt-find run [KHZ...]   step each point down (default: 750000 1000000)
+#   pyra-undervolt-find status         what has been tested, and the result in use
+#   pyra-undervolt-find forget         drop every result: back to POINTS
+#
+# HOW A POINT IS TESTED
+#
+# From the table's voltage (a baseline that must pass) down to the module's
+# floor (100 mV under the device tree) in 10 mV steps. Each step: the CPU
+# pinned at KHZ, stress-ng --cpu-method all --verify on both cores for STEP_S
+# seconds, then HOP_S more with the clock hopping between KHZ and its
+# neighbours every second (the voltage changes on every hop; an undershoot
+# shows there). A step fails on a stress-ng error or wrong result, a new oops
+# in the kernel log, or a crash. It is not counted if the thermal cap kept the
+# clock off KHZ more than 10% of the time. The first failure ends the point;
+# the last clean step plus MARGIN is soaked for SOAK_S with the hops every 30
+# s, and goes up 10 mV and soaks again until a soak is clean. That voltage is
+# the result.
+#
+# CRASHES
+#
+# Too little voltage gives wrong results first, then an oops or a hang. While
+# it runs the finder sets kernel.panic=10, panic_on_oops and softlockup_panic,
+# and feeds the SoC's watchdog (60 s), so a crash or hang reboots by itself.
+# Before each step it writes the step to MARK with this boot's id and syncs.
+# Nothing is written to the boot configuration until a point is done, so the
+# reboot comes up on POINTS as before. Running `run` again finds the mark from
+# another boot, records that step as a crash, and goes on from there. Keep
+# other card writes to a minimum while it runs: a crash during a write can
+# corrupt the filesystem (ext4's journal normally covers it).
+#
+# THE RESULT
+#
+# FOUND holds the soaked points and the kernel they were found on.
+# pyra-undervolt applies them over POINTS at boot, but only on that kernel: a
+# kernel with working body bias (ti_abb fails to probe on 5.6.19, so forward
+# bias is on at every clock) or a different OPP table changes every floor.
+# On another kernel `run` starts over.
+#
+# Run it from a console or under nohup/systemd-run, not over a bare ssh session
+# that may drop: a hangup stops it cleanly, but the run is wasted.
+
+set -u
+
+DIR=/var/lib/pyra-undervolt
+RES=$DIR/find-results       # "khz uv step|soak pass|fail|crash|hot" per line, after a "kernel REL" line
+MARK=$DIR/find-mark         # "boot_id khz uv step|soak" while a step runs
+FOUND=$DIR/found            # sourced by pyra-undervolt: FOUND_KERNEL, FOUND_POINTS
+UV=/usr/local/sbin/pyra-undervolt
+PARAM=/sys/module/pyra_undervolt/parameters
+CPU=/sys/devices/system/cpu/cpu0/cpufreq
+STEP_S=${STEP_S:-120}
+HOP_S=${HOP_S:-60}
+SOAK_S=${SOAK_S:-1200}
+MARGIN=${MARGIN:-30000}
+STEP=10000
+FLOOR=100000                # the module refuses more than this under the device tree
+REL=$(uname -r)
+BOOT=$(cat /proc/sys/kernel/random/boot_id)
+OOPS='Internal error|Oops|BUG:|Unhandled fault|Unable to handle|undefined instruction|soft lockup|rcu_sched self-detected'
+
+say() { printf 'pyra-undervolt-find: %s\n' "$*"; }
+die() { say "$*" >&2; exit 1; }
+
+record() { echo "$*" >> $RES; sync; }
+
+# the device tree's voltage, and the live one, for a point
+dt_uv()   { awk -v k="$1" '$1 == k { print $2 }' $PARAM/table; }
+live_uv() { awk -v k="$1" '$1 == k { print $3 }' $PARAM/table; }
+
+# the clocks either side of $1
+around() {
+	tr ' ' '\n' < $CPU/scaling_available_frequencies | grep . | sort -n |
+		awk -v k="$1" '$1 < k { lo = $1 } $1 > k && !hi { hi = $1 } END { print lo, hi }'
+}
+
+pin() { for p in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+	[ -f $p/scaling_setspeed ] && echo "$1" > $p/scaling_setspeed; done; }
+
+oopses() { dmesg 2>/dev/null | grep -cE "$OOPS"; }
+
+# ---------------------------------------------------------------- state
+
+# a mark left by another boot is a step that crashed
+take_mark() {
+	[ -f $MARK ] || return 0
+	read -r b k u kind < $MARK
+	if [ "$b" != "$BOOT" ]; then
+		say "the last run crashed at $k kHz, $u uV ($kind): recorded"
+		record "$k $u $kind crash"
+	fi
+	rm -f $MARK; sync
+}
+
+results_for() { grep -E "^$1 " $RES 2>/dev/null; }
+
+# lowest clean step above the highest failed one; empty if none passed
+last_clean() {
+	results_for "$1" | awk '$3 == "step" && $4 != "pass" && $4 != "hot" && $2 > bad { bad = $2 }
+		$3 == "step" && $4 == "pass" { p[$2] = 1 }
+		END { for (v in p) if (v + 0 > bad + 0 && (!lo || v + 0 < lo)) lo = v + 0; if (lo) print lo }'
+}
+failed_at() {
+	results_for "$1" | awk '$3 == "step" && ($4 == "fail" || $4 == "crash") && $2 > bad { bad = $2 } END { if (bad) print bad }'
+}
+soak_ok() { results_for "$1" | awk '$3 == "soak" && $4 == "pass" { print $2; exit }'; }
+soak_bad() {
+	results_for "$1" | awk '$3 == "soak" && ($4 == "fail" || $4 == "crash") && $2 > bad { bad = $2 } END { if (bad) print bad }'
+}
+
+# ---------------------------------------------------------------- one test
+
+# test KHZ at UV: PINNED seconds on KHZ (a quick hop to the neighbours every
+# SLICE seconds if SLICE > 0), then HOPS seconds hopping every second; prints
+# pass, fail or hot
+test_point() {
+	khz=$1 uv=$2 kind=$3 pinned=$4 hops=$5 slice=$6
+	echo "$BOOT $khz $uv $kind" > $MARK; sync
+	pin "$khz"
+	if ! $UV set "$khz" "$uv" > /dev/null || [ "$(live_uv "$khz")" != "$uv" ]; then
+		say "the point did not take $uv uV" >&2
+		rm -f $MARK; sync; echo error; return
+	fi
+	before=$(oopses)
+	set -- $(around "$khz"); lo=$1 hi=${2:-$1}
+	LD_PRELOAD=/usr/lib/arm-linux-gnueabihf/libEGL.so.1 \
+		stress-ng --cpu 2 --cpu-method all --verify -t $((pinned + hops + pinned / 15 + 5))s > $DIR/find-stress.log 2>&1 &
+	spid=$!
+	t=0 on=0
+	while [ $t -lt $pinned ] && kill -0 $spid 2>/dev/null; do
+		if [ $slice -gt 0 ] && [ $t -gt 0 ] && [ $((t % slice)) = 0 ]; then
+			pin "$lo"; sleep 1; pin "$hi"; sleep 1; pin "$khz"
+		fi
+		[ "$(cat $CPU/scaling_cur_freq)" = "$khz" ] && on=$((on + 1))
+		sleep 1; t=$((t + 1))
+	done
+	n=0
+	while [ $n -lt $hops ] && kill -0 $spid 2>/dev/null; do
+		case $((n % 4)) in 0) pin "$lo" ;; 2) pin "$hi" ;; *) pin "$khz" ;; esac
+		sleep 1; n=$((n + 1))
+	done
+	pin "$khz"
+	kill -INT $spid 2>/dev/null
+	wait $spid; rc=$?
+	if [ $t -lt $pinned ] || [ $n -lt $hops ]; then
+		say "stress-ng stopped early (rc $rc)" >&2; rc=1
+	fi
+	if [ $rc != 0 ] || ! grep -q ' failed: 0' $DIR/find-stress.log || [ "$(oopses)" != "$before" ]; then
+		grep -E 'fail|error' $DIR/find-stress.log | head -3 >&2
+		echo fail
+	elif [ $((on * 10)) -lt $((t * 9)) ]; then
+		echo hot
+	else
+		echo pass
+	fi
+	rm -f $MARK; sync
+}
+
+# ---------------------------------------------------------------- run
+
+restore() {
+	trap - EXIT INT TERM HUP
+	[ -n "${spid:-}" ] && kill $spid 2>/dev/null && wait $spid 2>/dev/null
+	pkill -f 'stress-ng --cpu 2 --cpu-method all --verify' 2>/dev/null
+	rm -f $MARK; sync
+	for khz in $KHZS; do
+		v=$(soak_ok "$khz"); [ -n "$v" ] || eval "v=\$orig_$khz"
+		[ -d $PARAM ] && [ "$(live_uv "$khz")" != "$v" ] && $UV set "$khz" "$v" > /dev/null
+	done
+	for p in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+		[ -f $p/scaling_governor ] && echo "$GOV" > $p/scaling_governor
+	done
+	[ "$GOV" = userspace ] && pin "$OLDSPEED"
+	[ "$GOV" = ondemand ] && systemctl -q is-active pyra-governor-tune.service 2>/dev/null &&
+		systemctl --no-block restart pyra-governor-tune.service
+	echo "$PANIC" > /proc/sys/kernel/panic
+	echo "$POOPS" > /proc/sys/kernel/panic_on_oops
+	echo "$PSOFT" > /proc/sys/kernel/softlockup_panic
+	[ -n "${wdpid:-}" ] && kill $wdpid 2>/dev/null && wait $wdpid 2>/dev/null
+	say "stopped; the CPU points are as pyra-undervolt status shows"
+}
+
+# feed the watchdog until told to stop, then disarm it with the magic close
+watchdog() {
+	(
+		trap '' INT HUP
+		exec 3> /dev/watchdog || exit 1
+		trap 'printf V >&3; exit 0' TERM
+		while :; do printf . >&3; sleep 5 & wait $!; done
+	) &
+	wdpid=$!
+}
+
+write_found() {
+	pts=
+	for khz in $(results_for '[0-9]*' | awk '{ print $1 }' | sort -un); do
+		v=$(soak_ok "$khz") && [ -n "$v" ] && pts="$pts $khz:$v"
+	done
+	if [ -z "$pts" ]; then rm -f $FOUND; else
+		printf 'FOUND_KERNEL=%s\nFOUND_POINTS="%s"\n' "$REL" "${pts# }" > $FOUND.new &&
+			mv $FOUND.new $FOUND
+	fi
+	sync
+}
+
+find_point() {
+	khz=$1
+	dt=$(dt_uv "$khz")
+	[ -n "$dt" ] || { say "$khz kHz is not a CPU point"; return 1; }
+	[ "$khz" -le 1000000 ] || { say "$khz kHz: only points at or below 1000 MHz are stepped"; return 1; }
+	floor=$((dt - FLOOR))
+	if v=$(soak_ok "$khz") && [ -n "$v" ]; then
+		say "$khz kHz: done before, $v uV"; return 0
+	fi
+	# step down until a failure or the floor
+	while [ -z "$(failed_at "$khz")" ]; do
+		lc=$(last_clean "$khz")
+		next=$(( ${lc:-$((dt + STEP))} - STEP ))
+		[ $next -lt $floor ] && break
+		say "$khz kHz at $next uV: ${STEP_S} s pinned, ${HOP_S} s hopping ($(date +%T), die $(($(cat /sys/class/thermal/thermal_zone0/temp) / 1000)) C)"
+		r=$(test_point "$khz" $next step $STEP_S $HOP_S 0)
+		record "$khz $next step $r"
+		say "  $r"
+		case $r in
+		hot)   say "$khz kHz: the thermal cap held the clock off it; cool the Pyra and run again"; return 1 ;;
+		error) return 1 ;;
+		esac
+	done
+	lc=$(last_clean "$khz")
+	[ -n "$lc" ] || { say "$khz kHz failed even at the table voltage: something else is wrong; left alone"; return 1; }
+	f=$(failed_at "$khz")
+	if [ -n "$f" ]; then
+		say "$khz kHz: last clean step $lc uV, first failure $f uV"
+	else
+		say "$khz kHz: last clean step $lc uV, clean down to the floor of the module"
+	fi
+	# soak from the last clean step plus the margin, 10 mV up after each failure
+	s=$((lc + MARGIN))
+	b=$(soak_bad "$khz"); [ -n "$b" ] && [ $((b + STEP)) -gt $s ] && s=$((b + STEP))
+	while [ $s -lt "$dt" ]; do
+		say "$khz kHz soak at $s uV: ${SOAK_S} s ($(date +%T))"
+		r=$(test_point "$khz" $s soak $SOAK_S 0 30)
+		record "$khz $s soak $r"
+		say "  $r"
+		case $r in
+		pass) write_found; say "$khz kHz: $s uV (table $dt)"; return 0 ;;
+		hot|error) say "$khz kHz: soak not counted ($r); run again"; return 1 ;;
+		esac
+		s=$((s + STEP))
+	done
+	say "$khz kHz: no voltage with the margin left below the table; left at $dt uV"
+	return 1
+}
+
+run() {
+	[ $# -gt 0 ] && KHZS="$*" || KHZS="750000 1000000"
+	command -v stress-ng > /dev/null || die "needs stress-ng (apt install stress-ng)"
+	[ -c /dev/watchdog ] || die "no /dev/watchdog: a hang would need the power button"
+	mkdir -p $DIR
+	exec 9> $DIR/find-lock
+	flock -n 9 || die "already running"
+	if [ -f $RES ] && [ "$(head -1 $RES)" != "kernel $REL" ]; then
+		say "the results are from $(head -1 $RES | cut -d' ' -f2-); starting over on $REL"
+		rm -f $RES $MARK $FOUND
+	fi
+	[ -f $RES ] || record "kernel $REL"
+	take_mark
+	for s in /sys/class/power_supply/*; do
+		[ "$(cat $s/type 2>/dev/null)" = Battery ] || continue
+		c=$(cat $s/capacity); st=$(cat $s/status)
+		[ "$c" -lt 40 ] && [ "$st" != Charging ] && [ "$st" != Full ] &&
+			die "battery at $c% and not charging: plug the charger in (a flat battery mid-step reads as a crash)"
+	done
+	$UV apply > /dev/null    # loads the module; every point as at boot
+	[ -d $PARAM ] || die "the undervolt module did not load on $REL (pyra-undervolt apply says why)"
+	for khz in $KHZS; do eval "orig_$khz=$(live_uv "$khz")"; done
+	GOV=$(cat $CPU/scaling_governor)
+	OLDSPEED=$(cat $CPU/scaling_setspeed 2>/dev/null || true)
+	PANIC=$(cat /proc/sys/kernel/panic)
+	POOPS=$(cat /proc/sys/kernel/panic_on_oops)
+	PSOFT=$(cat /proc/sys/kernel/softlockup_panic)
+	spid='' wdpid=''
+	trap restore EXIT
+	trap 'exit 1' INT TERM HUP
+	echo 10 > /proc/sys/kernel/panic
+	echo 1 > /proc/sys/kernel/panic_on_oops
+	echo 1 > /proc/sys/kernel/softlockup_panic
+	watchdog
+	for p in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+		[ -f $p/scaling_governor ] && echo userspace > $p/scaling_governor
+	done
+	say "kernel $REL; points $KHZS; a crash reboots by itself: run again after it"
+	for khz in $KHZS; do find_point "$khz"; done
+	write_found
+	[ -f $FOUND ] && say "found: $(sed -n 's/^FOUND_POINTS="\(.*\)"/\1/p' $FOUND) (pyra-undervolt applies it at boot)"
+}
+
+status() {
+	[ -f $RES ] || { say "nothing tested"; return 0; }
+	cat $RES
+	[ -f $MARK ] && echo "in progress or crashed: $(cut -d' ' -f2- $MARK)"
+	if [ -f $FOUND ]; then echo "result:"; cat $FOUND; else echo "no result yet"; fi
+}
+
+[ "$(id -u)" = 0 ] || die "run as root"
+KHZS=
+case "${1:-}" in
+run)    shift; run "$@" ;;
+status) status ;;
+forget) rm -f $RES $MARK $FOUND; sync; say "results dropped; pyra-undervolt goes back to POINTS at the next apply" ;;
+*)      sed -n '7,9p' "$0" | sed 's/^# \?//'; exit 2 ;;
+esac

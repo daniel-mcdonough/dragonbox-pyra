@@ -448,6 +448,7 @@ first and a crash later, and a crash mid-write can damage the card. So before an
     sudo pyra-undervolt set 750000 900000   # more margin, on the fly
     sudo pyra-undervolt off                 # stock until the next boot
     sudo systemctl disable pyra-undervolt   # stock from now on
+    sudo pyra-undervolt-find forget         # drop the finder's points, if it was run
 
 The l4 boot entry never loads the module, so it is stock too. If the fault goes away at stock voltage,
 raise `POINTS` in `/etc/default/pyra-undervolt` (the default is `750000:870000`) and note it in the

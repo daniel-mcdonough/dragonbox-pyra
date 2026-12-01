@@ -134,6 +134,39 @@ live, ABBA x2, stress-ng --verify running throughout: **0 failures in 22 + 18 mi
 thermal daemon caps it to 1250 at a die of ~74 °C), and the share drifts upward through the run whatever the arm.
 From V² the fused point is worth ~5% of the CPU's switching power at 1500, under the noise here.
 
+## The floor finder (`device/pyra-undervolt-find`, R146 step 2, 2026-11-30)
+
+`sudo pyra-undervolt-find run [KHZ...]` (default 750000 1000000) steps each point at or below 1000 MHz down
+from the table in 10 mV steps to the module's floor. Each step: pinned, `stress-ng --cpu 2 --cpu-method all
+--verify` for `STEP_S` (120 s), then `HOP_S` (60 s) more with the clock hopping to the neighbours every second.
+A step fails on a stress-ng error, a new oops line in the kernel log, or a crash; it is not counted if the
+thermal cap kept the clock off the point more than 10% of the time. The last clean step plus `MARGIN`
+(30 mV) is soaked for `SOAK_S` (20 min, a hop every 30 s), 10 mV higher after each failed soak. The soaked
+voltages go to `/var/lib/pyra-undervolt/found` with the kernel release; `pyra-undervolt apply` lays them over
+`POINTS` on that kernel only (another kernel, e.g. one where `ti_abb` probes and body bias changes, starts
+over). `status` lists every step; `forget` drops them.
+
+**Crashes.** For the run it sets `kernel.panic=10`, `panic_on_oops=1`, `softlockup_panic=1` and feeds
+`/dev/watchdog` (the OMAP watchdog, 60 s, `WATCHDOG_NOWAYOUT` off so a magic close disarms it). Before each
+step it writes the step and the boot id to `find-mark` and syncs. Nothing touches the boot configuration until
+a point's soak passes, so the reboot comes up on `POINTS`; the next `run` sees a mark from another boot,
+records that step as a crash, and goes on. A hangup or Ctrl-C restores the governor, the sysctls and the
+point, and disarms the watchdog. Run it under `systemd-run` (or on the console), not a bare ssh session.
+
+**Checked on the release card (5.6.19-m4-kbdled-sched, on the charger):**
+- The watchdog resets the board: one write to `/dev/watchdog` without a feed, reset after ~63 s, back in 30.
+- A short run at 750 MHz (`STEP_S=20 HOP_S=8 SOAK_S=40`): 950 to 850 mV all clean (the floor), soak at
+  880 clean, `found` written, `pyra-undervolt status` showed it; governor, sysctls and watchdog restored.
+- A real crash: `echo c > /proc/sysrq-trigger` in the middle of the 940 mV step. The kernel panicked and
+  rebooted by itself; the boot came up at the configured 870 mV; the next `run` recorded "750000 940000 step
+  crash" and, with no room for the margin under the table, left the point at 950.
+
+**What it can find here.** The module's floor (100 mV under the device tree) is above this chip's edge at
+750 MHz (clean to 850 in the September stepping), so there the finder returns floor + margin = 880 mV, 10 mV
+over the hand-picked 870. At 1000 MHz the floor is 950 mV against the fused 1030; a full run there is the
+first real measurement. Finding the true edge would need the floor relaxed in the module; until a reason
+appears (the gain under 850 mV at 750 MHz is a few tens of mW), it stays.
+
 ## Other units, from the forum (2024)
 
 Not measured here; claims from Askarus's 2024 runs on the vendor OS, worth
