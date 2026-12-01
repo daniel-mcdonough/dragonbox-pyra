@@ -5,7 +5,7 @@ saves 0.16 W at 30/750 with no change in frames. Applied from boot since 2026-09
 by `device/pyra-undervolt.service`, at the owner's request, before the long soak.**
 
 **How it is applied.** `device/pyra-undervolt` (in `/usr/local/sbin`) loads the module from
-`/usr/local/lib/pyra-undervolt/` and sets `POINTS` (default `750000:870000`; override in
+`/usr/local/lib/pyra-undervolt/` and sets `POINTS` (default `750000:870000 1000000:fused 1500000:fused` since 2026-11-30; override in
 `/etc/default/pyra-undervolt`); the unit runs it at boot, before `pyra-governor-tune`. It does nothing on
 any kernel but 5.6.19-m4-kbdled, so the l4 boot entry is the way back from an unstable setting. Changes on
 the fly: `sudo pyra-undervolt set 750000 880000` (checked at 750 MHz under `pyra-cpu-pin`'s pin: the rail
@@ -120,7 +120,7 @@ fused`, or `KHZ:fused` in `POINTS`, applies one. On the release card (kernel r5,
 with a taint warning): 1210 mV at 1500 and any change at 1250 were refused; `smps123` read 1030000 at 1000 MHz
 and 1220000 at 1500, every other clock unchanged. `stress-ng --cpu 2 --cpu-method all --verify`, 180 s each,
 **0 failures at 1500 MHz** (pyra-thermal bounced it 1500/1250, die 60-79 °C) **and at 1000 MHz** (65-69 °C).
-`POINTS` still defaults to the 750 MHz point only.
+`POINTS` defaults to both fused points since 2026-11-30 (owner).
 
 **Watts, 2026-11-30** (`fused/fusedwatts.sh`, analysed by `fused/fusedwatts.py`; on battery, both arms switched
 live, ABBA x2, stress-ng --verify running throughout: **0 failures in 22 + 18 min**, no kernel fault):

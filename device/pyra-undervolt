@@ -12,11 +12,12 @@
 #
 # WHAT IS SET
 #
-# POINTS, pairs of "kHz:uV". The default is the one point measured
-# (experiments/undervolt/README.md, 2026-09-28): 750 MHz, SoH's clock, at
-# 870 mV against the table's 950. Every 10 mV step down to 850 passed
-# stress-ng --verify and SoH's frame check; 870 keeps 30 mV over the last
-# step tested. /etc/default/pyra-undervolt may set POINTS to something else;
+# POINTS, pairs of "kHz:uV" or "kHz:fused". The default (experiments/undervolt/
+# README.md): 750 MHz, SoH's clock, at 870 mV against the table's 950 (every
+# 10 mV step down to 850 passed stress-ng --verify and SoH's frame check; 870
+# keeps 30 mV over the last step tested), and 1000 and 1500 MHz at the chip's
+# fuses (2026-11-30: 0 failures in 40 min of stress-ng --verify, −0.078 W at
+# 1000 MHz under load). /etc/default/pyra-undervolt may set POINTS to something else;
 # the module itself refuses anything above the device tree, more than 100 mV
 # below it, off the PMIC's 10 mV grid, or above 1000 MHz unless the chip has a
 # fuse for that point.
@@ -52,7 +53,7 @@ MOD=/usr/local/lib/pyra-undervolt/pyra_undervolt.ko
 	MOD="/usr/local/lib/pyra-undervolt/$(uname -r)/pyra_undervolt.ko"
 PARAM=/sys/module/pyra_undervolt/parameters
 CPU=/sys/devices/system/cpu/cpu0/cpufreq
-POINTS="750000:870000"
+POINTS="750000:870000 1000000:fused 1500000:fused"
 [ -r /etc/default/pyra-undervolt ] && . /etc/default/pyra-undervolt
 
 say() { printf 'pyra-undervolt: %s\n' "$*"; }
@@ -86,7 +87,10 @@ set_point() {
 	khz=$1 uv=$2
 	if [ "$uv" = fused ]; then
 		uv=$(awk -v k="$khz" '$1 == k { print $2 }' $PARAM/fused)
-		[ -n "$uv" ] || die "no fused minimum for $khz kHz on this chip"
+		if [ -z "$uv" ]; then
+			say "no fused minimum for $khz kHz on this chip: left at the table"
+			return 0
+		fi
 	fi
 	if [ "$(cat $CPU/scaling_cur_freq)" != "$khz" ]; then
 		echo "$khz $uv" > $PARAM/set
