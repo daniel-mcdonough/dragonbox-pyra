@@ -4602,3 +4602,16 @@ sudo line and the `-44k1` kernel from R143/R144 were on the card; a MATE session
   exit 1.
 - **A first run** reported `twl6040-vibra from nowhere`: `modinfo` is in `/sbin`, off a user's `PATH`. The
   script now adds the sbin directories to its `PATH`.
+
+## 2026-11-30: `5.6.19-m4-kbdled-sched` rebased on r5, with the fused undervolt
+
+The release card (R99 build, kernel r5 in `l5`), now the only trixie card.
+
+- **Config:** against the running r5 kernel's `/proc/config.gz`, the build differs in `LOCALVERSION`,
+  `SCHED_INFO=y` and `SCHEDSTATS=y` only. 0001-0055 applied to a fresh tree.
+- **Installed** with `pyra-install-debug-kernel.sh --slot l6`, booted once with `pyra-boot-kernel.sh debug l6 --once`:
+  `uname -r` 5.6.19-m4-kbdled-sched, `/proc/1/task/1/schedstat` and `/proc/schedstat` present, no failed unit, no
+  oops. The next boot goes back to `l5`.
+- **Undervolt:** `pyra-undervolt.service` installed and enabled; on both r5 (`l5`, the PC-built module, loads
+  with a taint warning) and `-sched` (`l6`, its own signed build) it applied 750/870, 1000/1030 and 1500/1220 mV,
+  read back on `smps123`.

@@ -16,7 +16,7 @@
 #   ./pyra-crossbuild.sh kernel-m4-kbdled    the same, with the keyboard light as an LED:
 #                                            the shipped kernel. Every other kernel-*
 #                                            target is a developer build
-#   ./pyra-crossbuild.sh kernel-m4-kbdled-sched  the running m4-kbdled build plus
+#   ./pyra-crossbuild.sh kernel-m4-kbdled-sched  the shipped m4-kbdled build plus
 #                                            scheduler statistics (schedstat)
 #   ./pyra-crossbuild.sh kernel-m4-kbdled-test   m4-kbdled exactly, under its own
 #                                            release name, to try a change beside it
@@ -560,19 +560,19 @@ build_kernel_m4_kbdled() { build_kernel_variant m4-kbdled \
 	"$M4_KBDLED_PATCHES" src-m4-kbdled \
 	"$M4_KBDLED_CONFIG $M4_KBDLED_ASKED -FW_LOADER_USER_HELPER_FALLBACK"; }
 
-# The kernel the trixie card runs (5.6.19-m4-kbdled #10, built 2026-10-29,
-# before FW_LOADER_USER_HELPER_FALLBACK went off) plus scheduler statistics,
-# for measuring games: SCHED_INFO gives /proc/<pid>/task/<tid>/schedstat (time
-# on the CPU, run-queue delay, timeslices; always on), and SCHEDSTATS the rest
-# of the accounting, off at runtime: 5.6 has no kernel.sched_schedstats sysctl
-# without SCHED_DEBUG, so it takes the schedstats=enable boot parameter. Same
-# patches and config otherwise, the fallback included, so a game's numbers on it
-# compare with the running kernel's. SCHED_DEBUG stays off as in every variant
-# here. A developer build: the undervolt module needs its own build for it
+# The shipped kernel (kernel-m4-kbdled, release r5 since 2026-11-30; before that
+# the 2026-10-29 #10 build with the firmware fallback on) plus scheduler
+# statistics, for measuring games: SCHED_INFO gives /proc/<pid>/task/<tid>/schedstat
+# (time on the CPU, run-queue delay, timeslices; always on), and SCHEDSTATS the
+# rest of the accounting, off at runtime: 5.6 has no kernel.sched_schedstats
+# sysctl without SCHED_DEBUG, so it takes the schedstats=enable boot parameter.
+# Same patches and config otherwise, so a game's numbers on it compare with the
+# shipped kernel's. SCHED_DEBUG stays off as in every variant here. A developer
+# build: the undervolt module needs its own build for it
 # (experiments/undervolt/build-module.sh with PYRA_KERNEL_SUFFIX=m4-kbdled-sched).
 build_kernel_m4_kbdled_sched() { build_kernel_variant m4-kbdled-sched \
 	"$M4_KBDLED_PATCHES" src-m4-kbdled-sched \
-	"$M4_KBDLED_CONFIG SCHEDSTATS SCHED_INFO"; }
+	"$M4_KBDLED_CONFIG $M4_KBDLED_ASKED -FW_LOADER_USER_HELPER_FALLBACK SCHEDSTATS SCHED_INFO"; }
 
 # The shipped kernel, built exactly as kernel-m4-kbdled builds it, but released
 # as 5.6.19-m4-kbdled-test. A change to the patches can then be installed into a
