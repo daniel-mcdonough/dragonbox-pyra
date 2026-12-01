@@ -128,7 +128,7 @@ test_point() {
 	before=$(oopses)
 	set -- $(around "$khz"); lo=$1 hi=${2:-$1}
 	LD_PRELOAD=/usr/lib/arm-linux-gnueabihf/libEGL.so.1 \
-		stress-ng --cpu 2 --cpu-method all --verify -t $((pinned + hops + pinned / 15 + 5))s > $DIR/find-stress.log 2>&1 &
+		stress-ng --cpu 2 --cpu-method all --verify -t 0 > $DIR/find-stress.log 2>&1 &
 	spid=$!
 	t=0 on=0
 	while [ $t -lt $pinned ] && kill -0 $spid 2>/dev/null; do
@@ -147,7 +147,7 @@ test_point() {
 	kill -INT $spid 2>/dev/null
 	wait $spid; rc=$?
 	if [ $t -lt $pinned ] || [ $n -lt $hops ]; then
-		say "stress-ng stopped early (rc $rc)" >&2; rc=1
+		say "stress-ng died early (rc $rc)" >&2; rc=1
 	fi
 	if [ $rc != 0 ] || ! grep -q ' failed: 0' $DIR/find-stress.log || [ "$(oopses)" != "$before" ]; then
 		grep -E 'fail|error' $DIR/find-stress.log | head -3 >&2
