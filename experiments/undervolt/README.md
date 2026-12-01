@@ -86,6 +86,34 @@ Checked on the device:
 - 890 mV at 625 MHz ran for about a second at the desktop: that says nothing about
   stability.
 
+## The chip's own fused voltages and body bias (read 2026-11-30)
+
+TI fuses a per-chip minimum voltage (AVS class 0) for some points into the control module. U-Boot reads
+these (`OMAP5_ES2_PROD_*_VMIN` in its `arch-omap5/clock.h`; the low 16 bits are millivolts). One V5.3
+unit, OMAP5432 ES2.0 (`ID_CODE` 0x1B99802F), read with `sudo busybox devmem <addr> 32`:
+
+| fuse | address | value | mV | table here |
+|---|---|---|---|---|
+| MPU 1000 MHz | 0x4a0021c4 | 0x03E00400 | **1024** | 1050 |
+| MPU 1500 MHz | 0x4a0021c8 | 0x038004C0 | **1216** | 1250 |
+| MM nominal | 0x4a0021a4 | 0x03F00403 | 1027 | (smps45 reads 1030) |
+| MM overdrive | 0x4a0021a8 | 0x03E00407 | 1031 | – |
+| CORE nominal | 0x4a0021d8 | 0x000003E1 | 993 | (smps8 reads 1000) |
+
+- **Only 1000 and 1500 MHz have a fuse.** Every other CPU point is a table value with nothing per-chip behind it.
+- **U-Boot applies the fuses to CORE and MM, and Linux leaves those rails alone,** so both already run
+  at this chip's fused voltage rounded up to the 10 mV grid. Linux replaces the MPU voltage with the
+  device-tree table, which sits 26-34 mV above the fuses.
+- **The fused values are about 100 mV above the measured floors** (Askarus's 1000/920 and 1500/1130 below).
+  They are TI's per-chip guarantee across temperature and ageing, not the edge.
+- **Body bias is left in forward bias (FBB) at every MPU clock.** `ti_abb` fails to probe for both rails
+  (`can't request region`: the `prm` node at 0x4ae07c00 already claims the range). The registers read as
+  U-Boot left them: `PRM_ABBLDO_MPU_SETUP` 0x3F05 (FBB selected, enabled) and `_CTRL` 0x11 (FBB active).
+  Both fuses set the FBB bit (0x02000000), so FBB is what TI fused against. FBB makes the transistors
+  faster and leakier, so every floor measured here holds only with FBB on. A kernel that fixes the ABB
+  probe (bypass at low clocks) would need its floors measured again.
+- **`devmem2` reads every address as 0 on this card,** chip ID included. Use `busybox devmem`.
+
 ## Other units, from the forum (2024)
 
 Not measured here; claims from Askarus's 2024 runs on the vendor OS, worth
