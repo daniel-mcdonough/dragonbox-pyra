@@ -97,8 +97,10 @@ set_point() {
 			return 0
 		fi
 	fi
-	if [ "$(cat $CPU/scaling_cur_freq)" != "$khz" ]; then
-		echo "$khz $uv" > $PARAM/set
+	# ondemand can move onto the point between the check and the write
+	# (EBUSY); then it is set the pinned way below
+	if [ "$(cat $CPU/scaling_cur_freq)" != "$khz" ] &&
+	   echo "$khz $uv" 2>/dev/null > $PARAM/set; then
 		return
 	fi
 	gov=$(cat $CPU/scaling_governor)

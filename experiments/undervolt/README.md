@@ -161,11 +161,23 @@ point, and disarms the watchdog. Run it under `systemd-run` (or on the console),
   rebooted by itself; the boot came up at the configured 870 mV; the next `run` recorded "750000 940000 step
   crash" and, with no room for the margin under the table, left the point at 950.
 
-**What it can find here.** The module's floor (100 mV under the device tree) is above this chip's edge at
-750 MHz (clean to 850 in the September stepping), so there the finder returns floor + margin = 880 mV, 10 mV
-over the hand-picked 870. At 1000 MHz the floor is 950 mV against the fused 1030; a full run there is the
-first real measurement. Finding the true edge would need the floor relaxed in the module; until a reason
-appears (the gain under 850 mV at 750 MHz is a few tens of mW), it stays.
+**The full run (default lengths, on the charger, 2026-11-30/12-01, about 2 h 10 min):**
+
+| point | steps (120 s pinned + 60 s hopping) | soak, 20 min | result | table | fused |
+|---|---|---|---|---|---|
+| 750 MHz | 950 to 850 mV, all clean (the floor), die 61-67 °C | 880 mV clean | **880 mV** | 950 | – |
+| 1000 MHz | 1050 to 950 mV, all clean (the floor), die 66-77 °C | 980 mV clean | **980 mV** | 1050 | 1030 |
+
+No crash, oops or thermal-cap step. `found` holds `750000:880000 1000000:980000`; after a reboot the unit
+applied both over `POINTS` (1500 MHz stays at its fuse). The first soak at 880 mV read as a failure because
+stress-ng had a fixed `-t` that the soak's hops outran; stress-ng now runs until the finder stops it
+(01c1c9e). The first reboot also exposed a race in `pyra-undervolt`: ondemand moved onto 1000 MHz between
+the check and the write (EBUSY, the unit failed); a refused direct write now falls back to the pinned way.
+
+**What it can find here.** Both points are clean to the module's floor (100 mV under the device tree), so
+on this chip the finder returns floor + margin, not the edge: 880 mV at 750 MHz (10 mV over the hand-picked
+870) and 980 mV at 1000 MHz, 50 mV under TI's fuse. Finding the true edge would need the floor relaxed in
+the module; the gain below it is a few tens of mW, against more crashes on the card, so it stays.
 
 ## Other units, from the forum (2024)
 
