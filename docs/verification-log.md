@@ -4603,7 +4603,7 @@ sudo line and the `-44k1` kernel from R143/R144 were on the card; a MATE session
 - **A first run** reported `twl6040-vibra from nowhere`: `modinfo` is in `/sbin`, off a user's `PATH`. The
   script now adds the sbin directories to its `PATH`.
 
-## 2026-11-30: `5.6.19-m4-kbdled-sched` rebased on r5, with the fused undervolt
+## 2026-11-30 — `5.6.19-m4-kbdled-sched` rebased on r5, with the fused undervolt (R146)
 
 The release card (R99 build, kernel r5 in `l5`), now the only trixie card.
 
