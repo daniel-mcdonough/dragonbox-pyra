@@ -120,7 +120,19 @@ fused`, or `KHZ:fused` in `POINTS`, applies one. On the release card (kernel r5,
 with a taint warning): 1210 mV at 1500 and any change at 1250 were refused; `smps123` read 1030000 at 1000 MHz
 and 1220000 at 1500, every other clock unchanged. `stress-ng --cpu 2 --cpu-method all --verify`, 180 s each,
 **0 failures at 1500 MHz** (pyra-thermal bounced it 1500/1250, die 60-79 °C) **and at 1000 MHz** (65-69 °C).
-Watts not measured yet (needs the battery, off the charger). `POINTS` still defaults to the 750 MHz point only.
+`POINTS` still defaults to the 750 MHz point only.
+
+**Watts, 2026-11-30** (`fused/fusedwatts.sh`, analysed by `fused/fusedwatts.py`; on battery, both arms switched
+live, ABBA x2, stress-ng --verify running throughout: **0 failures in 22 + 18 min**, no kernel fault):
+
+| phase | fused against stock | steps | die |
+|---|---|---|---|
+| 1000 MHz pinned, 2 cores, 150 s blocks | **−0.078 W** (block means −0.084) | −0.071 −0.086 −0.100 −0.056, t −8.3 | −2 °C |
+| 1500 MHz pinned, 1 core, 120 s blocks | no result (−0.036 block means, steps +0.001) | sd 0.085 | same |
+
+1500 MHz cannot be measured this way: even one loaded core spends only 49-78% of each block at 1500 (the
+thermal daemon caps it to 1250 at a die of ~74 °C), and the share drifts upward through the run whatever the arm.
+From V² the fused point is worth ~5% of the CPU's switching power at 1500, under the noise here.
 
 ## Other units, from the forum (2024)
 
