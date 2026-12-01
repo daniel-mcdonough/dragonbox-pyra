@@ -197,8 +197,8 @@ watchdog() {
 
 write_found() {
 	pts=
-	for khz in $(results_for '[0-9]*' | awk '{ print $1 }' | sort -un); do
-		v=$(soak_ok "$khz") && [ -n "$v" ] && pts="$pts $khz:$v"
+	for k in $(results_for '[0-9]*' | awk '{ print $1 }' | sort -un); do
+		v=$(soak_ok "$k") && [ -n "$v" ] && pts="$pts $k:$v"
 	done
 	if [ -z "$pts" ]; then rm -f $FOUND; else
 		printf 'FOUND_KERNEL=%s\nFOUND_POINTS="%s"\n' "$REL" "${pts# }" > $FOUND.new &&

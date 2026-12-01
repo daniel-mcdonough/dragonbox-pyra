@@ -174,7 +174,20 @@ stress-ng had a fixed `-t` that the soak's hops outran; stress-ng now runs until
 (01c1c9e). The first reboot also exposed a race in `pyra-undervolt`: ondemand moved onto 1000 MHz between
 the check and the write (EBUSY, the unit failed); a refused direct write now falls back to the pinned way.
 
-**What it can find here.** Both points are clean to the module's floor (100 mV under the device tree), so
+**The low points (on the charger, 2026-12-01, about 2 h 45 min plus one crash):**
+
+| point | steps | soak, 20 min | result | table |
+|---|---|---|---|---|
+| 250 MHz | 750 to 650 mV, all clean (the floor) | 680 mV clean | **680 mV** | 750 |
+| 375 MHz | 790 to 730 clean; **720 mV hung** (no oops, nothing logged; the watchdog reset it ~85 s into the step) | 760 mV clean | **760 mV** | 800 |
+| 500 MHz | 850 to 750 mV, all clean (the floor) | 780 mV clean | **780 mV** | 850 |
+
+The first real edge on this chip, and the crash path end to end: the reboot came up on the boot points, the
+next `run` recorded "375000 720000 step crash" and soaked 760. The edge depends on the clock, not on a voltage
+floor of the SRAMs: 250 MHz ran at 650 mV where 375 MHz hung at 720. 375 MHz is the clock the desktop sits on
+most (60% of an idle boot's time, 250 MHz 28%, 500 MHz 8%: `cpufreq/stats/time_in_state`).
+
+**What it can find here.** 750 and 1000 MHz (and 250 and 500) are clean to the module's floor (100 mV under the device tree), so
 on this chip the finder returns floor + margin, not the edge: 880 mV at 750 MHz (10 mV over the hand-picked
 870) and 980 mV at 1000 MHz, 50 mV under TI's fuse. Finding the true edge would need the floor relaxed in
 the module; the gain below it is a few tens of mW, against more crashes on the card, so it stays.
