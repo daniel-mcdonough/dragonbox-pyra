@@ -138,7 +138,7 @@ From V² the fused point is worth ~5% of the CPU's switching power at 1500, unde
 
 ## The floor finder (`device/pyra-undervolt-find`, R146 step 2, 2026-11-30)
 
-`sudo pyra-undervolt-find run [KHZ...]` (default 750000 1000000) steps each point at or below 1000 MHz down
+`sudo pyra-undervolt-find run [MHZ...]` (default 750 1000; MHz or kHz) steps each point at or below 1000 MHz down
 from the table in 10 mV steps to the module's floor. Each step: pinned, `stress-ng --cpu 2 --cpu-method all
 --verify` for `STEP_S` (120 s), then `HOP_S` (60 s) more with the clock hopping to the neighbours every second.
 A step fails on a stress-ng error, a new oops line in the kernel log, or a crash; it is not counted if the
@@ -148,7 +148,7 @@ voltages go to `/var/lib/pyra-undervolt/found` with the kernel release; `pyra-un
 `POINTS` on that kernel only (another kernel, e.g. one where `ti_abb` probes and body bias changes, starts
 over). A run itself changes nothing for good: at the end every point is back where it was and the result waits in
 `/var/lib/pyra-undervolt/candidate`; `keep` makes it the kept result (and enables the unit), `discard` drops
-it. `status` lists every step, the result and what is kept; `forget [KHZ...]` drops tests and kept points.
+it. `status` lists every step, the result and what is kept; `forget [MHZ...]` drops tests and kept points. On a terminal the output is a section per clock with one line per step, a countdown for the running step and a summary table; without one (systemd-run) the same lines, plain.
 Started from a terminal, `run` explains the risk and asks first; without one it needs `-y`.
 
 **Crashes.** For the run it sets `kernel.panic=10`, `panic_on_oops=1`, `softlockup_panic=1` and feeds

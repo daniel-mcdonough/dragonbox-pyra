@@ -447,7 +447,7 @@ else:
     sudo pyra-undervolt status              # "changed" rows = a point below the table
     sudo pyra-undervolt set 750000 900000   # more margin on one point, on the fly
     sudo pyra-undervolt off                 # stock until the next boot
-    sudo pyra-undervolt-find forget 750000  # drop one kept point for good
+    sudo pyra-undervolt-find forget 750     # drop one kept point (750 MHz) for good
     sudo pyra-undervolt-find forget         # back to stock for good
 
 A kernel the module was not built for never loads it, so it is stock too. If the fault goes away at stock
