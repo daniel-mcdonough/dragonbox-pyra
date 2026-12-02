@@ -1,0 +1,7 @@
+stress-ng: info:  [7613] setting to a infinite run per stressor
+stress-ng: info:  [7613] dispatching hogs: 2 cpu
+stress-ng: info:  [7613] skipped: 0
+stress-ng: info:  [7613] passed: 2: cpu (2)
+stress-ng: info:  [7613] failed: 0
+stress-ng: info:  [7613] metrics untrustworthy: 0
+stress-ng: info:  [7613] successful run completed in 32 mins, 15.14 secs

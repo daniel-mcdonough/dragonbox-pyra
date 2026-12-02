@@ -195,6 +195,17 @@ brightness 10, ondemand; arm A = 250/375/500 MHz at 680/760/780 mV, B = the tabl
 (`idle/*-v1*`) is void: its sampler forked ~11 processes a second, which kept ondemand off the idle clocks
 (its `khz` column showed 0% at 250/375).
 
+**What the finder's 1000 MHz point saves under load** (`found/foundwatts.sh`, on battery, 2026-12-02, 1000 MHz
+pinned, `stress-ng --cpu 2 --verify`, arm A = 980 mV, B = the fuse's 1030, (ABBA) x3 in 150 s blocks): **−0.209 W**
+on the switch steps (−0.223 … −0.192, sd 0.014, **t −37.5**), −0.229 W on block means (A 4.350, B 4.579 W, 5% of
+the total); the die ran ~2.5-3 °C cooler in each A block than the B blocks either side; 32 min of stress, 0
+failures, no kernel fault. With the fuse's −0.078 W against the table (above), 980 mV is about −0.29 W against
+the device tree's 1050 at full load.
+
+**375 MHz dropped (owner, 2026-12-02).** The idle desktop's main clock, the only point with a crash 40 mV
+under its result, and worth ~0.01 W: `pyra-undervolt-find forget 375000` puts it back to the table (800 mV).
+`found` is now `250000:680000 500000:780000 750000:880000 1000000:980000`.
+
 **What it can find here.** 750 and 1000 MHz (and 250 and 500) are clean to the module's floor (100 mV under the device tree), so
 on this chip the finder returns floor + margin, not the edge: 880 mV at 750 MHz (10 mV over the hand-picked
 870) and 980 mV at 1000 MHz, 50 mV under TI's fuse. Finding the true edge would need the floor relaxed in

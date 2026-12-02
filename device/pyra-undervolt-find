@@ -5,7 +5,7 @@
 #
 #   pyra-undervolt-find run [KHZ...]   step each point down (default: 750000 1000000)
 #   pyra-undervolt-find status         what has been tested, and the result in use
-#   pyra-undervolt-find forget         drop every result: back to POINTS
+#   pyra-undervolt-find forget [KHZ...]  drop the results (of those points): back to POINTS
 #
 # HOW A POINT IS TESTED
 #
@@ -311,6 +311,15 @@ KHZS=
 case "${1:-}" in
 run)    shift; run "$@" ;;
 status) status ;;
-forget) rm -f $RES $MARK $FOUND; sync; say "results dropped; pyra-undervolt goes back to POINTS at the next apply" ;;
+forget) shift
+        if [ $# = 0 ]; then
+        	rm -f $RES $MARK $FOUND; sync
+        	say "results dropped; pyra-undervolt goes back to POINTS at the next apply"
+        else
+        	[ -f $RES ] || die "nothing tested"
+        	for khz in "$@"; do sed -i "/^$khz /d" $RES; done
+        	write_found
+        	say "dropped $*; pyra-undervolt goes back to POINTS for them at the next apply (\`run' would test them again)"
+        fi ;;
 *)      sed -n '7,9p' "$0" | sed 's/^# \?//'; exit 2 ;;
 esac
