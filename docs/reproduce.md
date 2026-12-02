@@ -109,7 +109,7 @@ Both end in the same place, because the first is a caller of the second: the
 install map lives in `pyra-install-helpers.sh` next to the files it installs,
 and nothing else has an opinion about where they go.
 
-The undervolt (`device/pyra-undervolt`, 750 MHz at 870 mV from boot) needs its module
+The undervolt (`device/pyra-undervolt`, stock until `pyra-undervolt-find keep`) needs its module
 built first, on the workstation: `experiments/undervolt/build-module.sh` leaves it in
 `device/lib/`. Without it the installer says so and installs the unit inert.
 

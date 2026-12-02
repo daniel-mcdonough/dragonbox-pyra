@@ -436,23 +436,22 @@ slow boot with no `nudged` line and no `settle exited` line is something else.
 
 ---
 
-## Crashes, freezes or wrong results with the undervolt installed: suspect it first
+## Crashes, freezes or wrong results with a kept undervolt: suspect it first
 
-Only if you installed the helpers with the undervolt module (`device/pyra-install-helpers.sh`;
-neither prep nor the release image does): the CPU's 750 MHz point then runs at 870 mV, not 950, from
-every boot on 5.6.19-m4-kbdled (`device/pyra-undervolt.service`, `experiments/undervolt/README.md`). It passed every 10 mV step to
-850 mV and a 60-minute `stress-ng --verify` soak, but too little voltage fails as silent wrong results
-first and a crash later, and a crash mid-write can damage the card. So before anything else:
+Only if you ran `pyra-undervolt-find` and then `keep` (or set `POINTS` in `/etc/default/pyra-undervolt` by
+hand): the CPU's points then run below the device tree from every boot (`device/pyra-undervolt.service`,
+`experiments/undervolt/README.md`). The finder's soak is ~20 minutes per point, but too little voltage fails as
+silent wrong results first and a crash later, and a crash mid-write can damage the card. So before anything
+else:
 
-    sudo pyra-undervolt status              # 750000 950000 870000 changed = active
-    sudo pyra-undervolt set 750000 900000   # more margin, on the fly
+    sudo pyra-undervolt status              # "changed" rows = a point below the table
+    sudo pyra-undervolt set 750000 900000   # more margin on one point, on the fly
     sudo pyra-undervolt off                 # stock until the next boot
-    sudo systemctl disable pyra-undervolt   # stock from now on
-    sudo pyra-undervolt-find forget         # drop the finder's points, if it was run
+    sudo pyra-undervolt-find forget 750000  # drop one kept point for good
+    sudo pyra-undervolt-find forget         # back to stock for good
 
-The l4 boot entry never loads the module, so it is stock too. If the fault goes away at stock voltage,
-raise `POINTS` in `/etc/default/pyra-undervolt` (the default is `750000:870000`) and note it in the
-experiment's README.
+A kernel the module was not built for never loads it, so it is stock too. If the fault goes away at stock
+voltage, drop that point.
 
 ---
 

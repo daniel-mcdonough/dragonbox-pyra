@@ -1,11 +1,13 @@
 #!/bin/sh
 #
-# pyra-undervolt-find — find how low this chip's CPU points at or below
-# 1000 MHz will run, step by step, and keep the result for pyra-undervolt.
+# pyra-undervolt-find — find how low this Pyra's CPU points at or below
+# 1000 MHz will run, step by step, and keep the result if its owner wants it.
 #
-#   pyra-undervolt-find run [KHZ...]   step each point down (default: 750000 1000000)
-#   pyra-undervolt-find status         what has been tested, and the result in use
-#   pyra-undervolt-find forget [KHZ...]  drop the results (of those points): back to POINTS
+#   pyra-undervolt-find run [-y] [KHZ...]  test each point (default: 750000 1000000)
+#   pyra-undervolt-find keep               use the result from every boot (pyra-undervolt)
+#   pyra-undervolt-find discard            drop the result; nothing changes
+#   pyra-undervolt-find status             what has been tested, the result, what is kept
+#   pyra-undervolt-find forget [KHZ...]    drop the tests and what is kept (of those points)
 #
 # HOW A POINT IS TESTED
 #
@@ -35,11 +37,14 @@
 #
 # THE RESULT
 #
-# FOUND holds the soaked points and the kernel they were found on.
-# pyra-undervolt applies them over POINTS at boot, but only on that kernel: a
-# kernel with working body bias (ti_abb fails to probe on 5.6.19, so forward
-# bias is on at every clock) or a different OPP table changes every floor.
-# On another kernel `run` starts over.
+# A run changes nothing for good: at the end every point is back where it was,
+# and the soaked voltages wait in CAND. `keep` copies them to FOUND and applies
+# them; pyra-undervolt then sets them at every boot, but only on the kernel they
+# were found on: a kernel with working body bias (ti_abb fails to probe on
+# 5.6.19, so forward bias is on at every clock) or a different OPP table changes
+# every floor. After a kernel update the Pyra runs stock until `run` is done
+# again. `forget` (or `pyra-undervolt off` and a reboot without the unit) goes
+# back to stock.
 #
 # Run it from a console or under nohup/systemd-run, not over a bare ssh session
 # that may drop: a hangup stops it cleanly, but the run is wasted.
@@ -49,7 +54,8 @@ set -u
 DIR=/var/lib/pyra-undervolt
 RES=$DIR/find-results       # "khz uv step|soak pass|fail|crash|hot" per line, after a "kernel REL" line
 MARK=$DIR/find-mark         # "boot_id khz uv step|soak" while a step runs
-FOUND=$DIR/found            # sourced by pyra-undervolt: FOUND_KERNEL, FOUND_POINTS
+CAND=$DIR/candidate         # the last result, not in use: FOUND_KERNEL, FOUND_POINTS
+FOUND=$DIR/found            # kept: sourced by pyra-undervolt at every apply
 UV=/usr/local/sbin/pyra-undervolt
 PARAM=/sys/module/pyra_undervolt/parameters
 CPU=/sys/devices/system/cpu/cpu0/cpufreq
@@ -168,7 +174,7 @@ restore() {
 	pkill -f 'stress-ng --cpu 2 --cpu-method all --verify' 2>/dev/null
 	rm -f $MARK; sync
 	for khz in $KHZS; do
-		v=$(soak_ok "$khz"); [ -n "$v" ] || eval "v=\$orig_$khz"
+		eval "v=\$orig_$khz"
 		[ -d $PARAM ] && [ "$(live_uv "$khz")" != "$v" ] && $UV set "$khz" "$v" > /dev/null
 	done
 	for p in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
@@ -195,17 +201,24 @@ watchdog() {
 	wdpid=$!
 }
 
-write_found() {
+# the soaked points in the results, "kHz:uV ..."
+soaked() {
 	pts=
 	for k in $(results_for '[0-9]*' | awk '{ print $1 }' | sort -un); do
 		v=$(soak_ok "$k") && [ -n "$v" ] && pts="$pts $k:$v"
 	done
-	if [ -z "$pts" ]; then rm -f $FOUND; else
-		printf 'FOUND_KERNEL=%s\nFOUND_POINTS="%s"\n' "$REL" "${pts# }" > $FOUND.new &&
-			mv $FOUND.new $FOUND
+	echo "${pts# }"
+}
+
+# write_points FILE "kHz:uV ...": empty removes the file
+write_points() {
+	if [ -z "$2" ]; then rm -f "$1"; else
+		printf 'FOUND_KERNEL=%s\nFOUND_POINTS="%s"\n' "$REL" "$2" > "$1.new" && mv "$1.new" "$1"
 	fi
 	sync
 }
+
+points_in() { [ -r "$1" ] && sed -n 's/^FOUND_POINTS="\(.*\)"/\1/p' "$1"; }
 
 find_point() {
 	khz=$1
@@ -247,7 +260,7 @@ find_point() {
 		record "$khz $s soak $r"
 		say "  $r"
 		case $r in
-		pass) write_found; say "$khz kHz: $s uV (table $dt)"; return 0 ;;
+		pass) write_points $CAND "$(soaked)"; say "$khz kHz: $s uV (table $dt)"; return 0 ;;
 		hot|error) say "$khz kHz: soak not counted ($r); run again"; return 1 ;;
 		esac
 		s=$((s + STEP))
@@ -256,8 +269,30 @@ find_point() {
 	return 1
 }
 
+confirm() {
+	cat <<-EOT
+	This tests how low this Pyra's CPU voltage can go, one 10 mV step at a time,
+	under full load: about 50 minutes per point, the Pyra hot and busy throughout.
+	Too low a voltage makes the CPU compute wrong or hang. A hang reboots the Pyra
+	by itself (watchdog); run this again afterwards and it carries on. It cannot
+	damage the chip, but a crash during a write can damage files on the card:
+	close your work and keep the charger in. Nothing changes for good unless you
+	run \`pyra-undervolt-find keep' at the end.
+	EOT
+	printf 'Start? [y/N] '
+	read -r ans
+	case $ans in y|Y|yes) ;; *) die "not started" ;; esac
+}
+
 run() {
+	yes=
+	[ "${1:-}" = -y ] && { yes=1; shift; }
 	[ $# -gt 0 ] && KHZS="$*" || KHZS="750000 1000000"
+	for khz in $KHZS; do case $khz in *[!0-9]*|'') die "KHZ is a number in kHz (e.g. 750000)" ;; esac; done
+	if [ -z "$yes" ]; then
+		[ -t 0 ] || die "no terminal to ask on: run with -y to start without asking"
+		confirm
+	fi
 	command -v stress-ng > /dev/null || die "needs stress-ng (apt install stress-ng)"
 	[ -c /dev/watchdog ] || die "no /dev/watchdog: a hang would need the power button"
 	mkdir -p $DIR
@@ -265,7 +300,7 @@ run() {
 	flock -n 9 || die "already running"
 	if [ -f $RES ] && [ "$(head -1 $RES)" != "kernel $REL" ]; then
 		say "the results are from $(head -1 $RES | cut -d' ' -f2-); starting over on $REL"
-		rm -f $RES $MARK $FOUND
+		rm -f $RES $MARK $CAND
 	fi
 	[ -f $RES ] || record "kernel $REL"
 	take_mark
@@ -275,8 +310,8 @@ run() {
 		[ "$c" -lt 40 ] && [ "$st" != Charging ] && [ "$st" != Full ] &&
 			die "battery at $c% and not charging: plug the charger in (a flat battery mid-step reads as a crash)"
 	done
-	$UV apply > /dev/null    # loads the module; every point as at boot
-	[ -d $PARAM ] || die "the undervolt module did not load on $REL (pyra-undervolt apply says why)"
+	$UV load > /dev/null
+	[ -d $PARAM ] || die "the undervolt module did not load on $REL (pyra-undervolt load says why)"
 	for khz in $KHZS; do eval "orig_$khz=$(live_uv "$khz")"; done
 	GOV=$(cat $CPU/scaling_governor)
 	OLDSPEED=$(cat $CPU/scaling_setspeed 2>/dev/null || true)
@@ -295,15 +330,29 @@ run() {
 	done
 	say "kernel $REL; points $KHZS; a crash reboots by itself: run again after it"
 	for khz in $KHZS; do find_point "$khz"; done
-	write_found
-	[ -f $FOUND ] && say "found: $(sed -n 's/^FOUND_POINTS="\(.*\)"/\1/p' $FOUND) (pyra-undervolt applies it at boot)"
+	write_points $CAND "$(soaked)"
+	if [ -f $CAND ]; then
+		say "result: $(points_in $CAND) (kHz:uV); nothing is changed yet"
+		say "to use it from every boot: sudo pyra-undervolt-find keep"
+	fi
+}
+
+keep() {
+	[ -f $CAND ] || die "no result to keep (pyra-undervolt-find run first)"
+	. $CAND
+	[ "$FOUND_KERNEL" = "$REL" ] || die "the result is for $FOUND_KERNEL, this is $REL: run again"
+	cp $CAND $FOUND.new && mv $FOUND.new $FOUND && sync
+	systemctl enable -q pyra-undervolt.service 2>/dev/null || true
+	$UV apply
+	say "kept: $(points_in $FOUND); \`pyra-undervolt-find forget' goes back to stock"
 }
 
 status() {
 	[ -f $RES ] || { say "nothing tested"; return 0; }
 	cat $RES
 	[ -f $MARK ] && echo "in progress or crashed: $(cut -d' ' -f2- $MARK)"
-	if [ -f $FOUND ]; then echo "result:"; cat $FOUND; else echo "no result yet"; fi
+	if [ -f $CAND ]; then echo "result: $(points_in $CAND) (for $(sed -n 's/^FOUND_KERNEL=//p' $CAND))"; else echo "no result yet"; fi
+	if [ -f $FOUND ]; then echo "kept:   $(points_in $FOUND) (for $(sed -n 's/^FOUND_KERNEL=//p' $FOUND))"; else echo "kept:   nothing (stock)"; fi
 }
 
 [ "$(id -u)" = 0 ] || die "run as root"
@@ -311,15 +360,27 @@ KHZS=
 case "${1:-}" in
 run)    shift; run "$@" ;;
 status) status ;;
+keep)   keep ;;
+discard) rm -f $CAND; sync; say "result dropped; nothing changed" ;;
 forget) shift
         if [ $# = 0 ]; then
-        	rm -f $RES $MARK $FOUND; sync
-        	say "results dropped; pyra-undervolt goes back to POINTS at the next apply"
+        	rm -f $RES $MARK $CAND $FOUND; sync
+        	[ -d $PARAM ] && $UV off > /dev/null
+        	$UV apply > /dev/null
+        	say "everything dropped; the CPU is back to the table (or POINTS, if set by hand)"
         else
-        	[ -f $RES ] || die "nothing tested"
-        	for khz in "$@"; do sed -i "/^$khz /d" $RES; done
-        	write_found
-        	say "dropped $*; pyra-undervolt goes back to POINTS for them at the next apply (\`run' would test them again)"
+        	kept=$(points_in $FOUND); cand=$(points_in $CAND)
+        	for khz in "$@"; do
+        		[ -f $RES ] && sed -i "/^$khz /d" $RES
+        		kept=$(echo $kept | tr ' ' '\n' | grep -v "^$khz:" | tr '\n' ' ')
+        		cand=$(echo $cand | tr ' ' '\n' | grep -v "^$khz:" | tr '\n' ' ')
+        		[ -d $PARAM ] && $UV set "$khz" 0 > /dev/null
+        	done
+        	[ -f $FOUND ] && FOUND_KERNEL=$(sed -n 's/^FOUND_KERNEL=//p' $FOUND) &&
+        		REL=$FOUND_KERNEL write_points $FOUND "$(echo $kept)"
+        	write_points $CAND "$(echo $cand)"
+        	$UV apply > /dev/null
+        	say "dropped $*: back to the table (or POINTS); \`run' would test them again"
         fi ;;
-*)      sed -n '7,9p' "$0" | sed 's/^# \?//'; exit 2 ;;
+*)      sed -n '6,11p' "$0" | sed 's/^# \?//'; exit 2 ;;
 esac

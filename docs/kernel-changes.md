@@ -459,10 +459,9 @@ after installing a rebuilt m4-kbdled. Kept in `experiments/gpu-power/` rather th
 Report: `reports/kernel-pvrsrvkm-runtime-pm-reference.md`.
 
 **`undervolt/pyra_undervolt.ko` — out-of-tree module, not a patch.** Changes one CPU
-operating point's voltage at runtime. The 750 MHz point runs at 870 mV (stock 950),
-saving 0.16 W with no change in frame output. Applied at boot by `device/pyra-undervolt`
-since 2026-09-29. It refuses to act on any kernel but `5.6.19-m4-kbdled`, so booting l4
-undoes it.
+operating point's voltage at runtime. Loaded by `device/pyra-undervolt` only for what the
+owner kept from `device/pyra-undervolt-find` or set in `POINTS`; stock by default since
+2026-12-02. Built per kernel; on any other kernel it does not load, so that kernel runs stock.
 
 ---
 

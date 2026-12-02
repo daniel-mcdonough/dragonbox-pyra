@@ -1,20 +1,22 @@
 # Undervolting the CPU operating points
 
-**Status 2026-09-28: 750 MHz steps clean down to 850 mV, the module's floor (−100 mV); 870 mV
-saves 0.16 W at 30/750 with no change in frames. Applied from boot since 2026-09-29 (device clock)
-by `device/pyra-undervolt.service`, at the owner's request, before the long soak.**
+**Status 2026-12-02: stock by default (owner).** No measured voltage is shipped: every chip differs, and
+the numbers below are one unit's. `device/pyra-undervolt-find` tests the owner's own Pyra and changes
+nothing unless the owner then runs `keep`. The 2026-09-28 stepping and the 870 mV default it set (applied
+from boot 2026-09-29 to 2026-12-02) are history below.
 
-**How it is applied.** `device/pyra-undervolt` (in `/usr/local/sbin`) loads the module from
-`/usr/local/lib/pyra-undervolt/` and sets `POINTS` (default `750000:870000 1000000:fused 1500000:fused` since 2026-11-30; override in
-`/etc/default/pyra-undervolt`); the unit runs it at boot, before `pyra-governor-tune`. It does nothing on
-any kernel but 5.6.19-m4-kbdled, so the l4 boot entry is the way back from an unstable setting. Changes on
-the fly: `sudo pyra-undervolt set 750000 880000` (checked at 750 MHz under `pyra-cpu-pin`'s pin: the rail
-followed, the pin held); `sudo pyra-undervolt off` puts every point back until the next boot;
-`sudo systemctl disable pyra-undervolt` for good. `build-module.sh` copies a new build to `device/lib/`,
-and `pyra-install-helpers.sh` installs it. **If the Pyra crashes or computes wrong from here on, suspect
-this first.** The 2026-09-26 mechanism check is below the results.
+**How it is applied.** `device/pyra-undervolt` (in `/usr/local/sbin`) sets nothing by default: with no kept
+result and no `POINTS`, `apply` says "stock voltages" and does not even load the module. A kept result
+(`pyra-undervolt-find keep`, in `/var/lib/pyra-undervolt/found`, for the kernel it was found on) and any
+`POINTS` set by hand in `/etc/default/pyra-undervolt` (`kHz:uV` or `kHz:fused`) are applied at boot by the
+unit, before `pyra-governor-tune`. It loads the module from `/usr/local/lib/pyra-undervolt/` and does nothing
+on a kernel the module was not built for. Changes on the fly: `sudo pyra-undervolt set 750000 880000`;
+`sudo pyra-undervolt off` puts every point back until the next boot; `sudo pyra-undervolt-find forget` for
+good. `build-module.sh` copies a new build to `device/lib/`, and `pyra-install-helpers.sh` installs it.
+**If a Pyra with a kept result crashes or computes wrong, suspect it first.** The 2026-09-26 mechanism check
+is below the results.
 
-**Other kernels.** `PYRA_KERNEL_SUFFIX=m4-kbdled-sched ./build-module.sh` builds the module for that developer kernel in the build tree (the default kernel's module here is left alone) and copies it to `device/lib/5.6.19-m4-kbdled-sched/`; `pyra-install-helpers.sh` installs it to `/usr/local/lib/pyra-undervolt/<release>/`, which `pyra-undervolt` takes first when it matches `uname -r`. So that kernel runs at the same 870 mV as the shipped one.
+**Other kernels.** `PYRA_KERNEL_SUFFIX=m4-kbdled-sched ./build-module.sh` builds the module for that developer kernel in the build tree (the default kernel's module here is left alone) and copies it to `device/lib/5.6.19-m4-kbdled-sched/`; `pyra-install-helpers.sh` installs it to `/usr/local/lib/pyra-undervolt/<release>/`, which `pyra-undervolt` takes first when it matches `uname -r`. So the finder and a kept result work on that kernel too.
 
 ## 2026-09-28: the 750 MHz point (SoH's shipped clock, Shipwright report 11 §11.14)
 
@@ -144,7 +146,10 @@ thermal cap kept the clock off the point more than 10% of the time. The last cle
 (30 mV) is soaked for `SOAK_S` (20 min, a hop every 30 s), 10 mV higher after each failed soak. The soaked
 voltages go to `/var/lib/pyra-undervolt/found` with the kernel release; `pyra-undervolt apply` lays them over
 `POINTS` on that kernel only (another kernel, e.g. one where `ti_abb` probes and body bias changes, starts
-over). `status` lists every step; `forget` drops them.
+over). A run itself changes nothing for good: at the end every point is back where it was and the result waits in
+`/var/lib/pyra-undervolt/candidate`; `keep` makes it the kept result (and enables the unit), `discard` drops
+it. `status` lists every step, the result and what is kept; `forget [KHZ...]` drops tests and kept points.
+Started from a terminal, `run` explains the risk and asks first; without one it needs `-y`.
 
 **Crashes.** For the run it sets `kernel.panic=10`, `panic_on_oops=1`, `softlockup_panic=1` and feeds
 `/dev/watchdog` (the OMAP watchdog, 60 s, `WATCHDOG_NOWAYOUT` off so a magic close disarms it). Before each

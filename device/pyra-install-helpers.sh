@@ -275,10 +275,10 @@ else
 fi
 
 # ---------------------------------------------------------------- undervolt
-# The CPU's 750 MHz point at 870 mV instead of 950 (experiments/undervolt).
-# Like the governor setting it is a runtime change, so the unit is what makes
-# it persistent; it is applied now as well. restart, not start, for the same
-# reason as above, and so that a changed POINTS takes effect.
+# The undervolt (experiments/undervolt): stock until the owner keeps a
+# pyra-undervolt-find result or sets POINTS. The unit is what makes a kept
+# result persistent; it is applied now as well. restart, not start, for the
+# same reason as above, and so that a changed POINTS takes effect.
 say "the undervolt"
 # The module is a build product (gitignored): experiments/undervolt/build-module.sh
 # leaves it in device/lib/. Without it the unit is installed but stays inert.

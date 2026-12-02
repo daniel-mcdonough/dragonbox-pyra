@@ -4,33 +4,30 @@
 # from boot. pyra-undervolt.service calls `apply`; everything is undone by
 # `off` or a reboot with the unit disabled.
 #
-#   pyra-undervolt apply     load the module and set every point in POINTS
+#   pyra-undervolt apply     set the kept points and POINTS (none by default: stock)
 #   pyra-undervolt set KHZ UV   change one point now, while anything runs (UV 0: the table's,
 #                            UV fused: the chip's fused minimum)
+#   pyra-undervolt load      load the module only (pyra-undervolt-find does)
 #   pyra-undervolt off       unload the module: every point back to the table
 #   pyra-undervolt status    the table (kHz, device-tree uV, live uV) and the rail
 #
 # WHAT IS SET
 #
-# POINTS, pairs of "kHz:uV" or "kHz:fused". The default (experiments/undervolt/
-# README.md): 750 MHz, SoH's clock, at 870 mV against the table's 950 (every
-# 10 mV step down to 850 passed stress-ng --verify and SoH's frame check; 870
-# keeps 30 mV over the last step tested), and 1000 and 1500 MHz at the chip's
-# fuses (2026-11-30: 0 failures in 40 min of stress-ng --verify, −0.078 W at
-# 1000 MHz under load). /etc/default/pyra-undervolt may set POINTS to something else;
-# the module itself refuses anything above the device tree, more than 100 mV
-# below it, off the PMIC's 10 mV grid, or above 1000 MHz unless the chip has a
-# fuse for that point.
+# Nothing, by default: every Pyra runs the device tree's voltages until its
+# owner chooses otherwise. Two ways to choose:
+#
+# - pyra-undervolt-find tests this chip's own points at or below 1000 MHz and,
+#   when the owner says `keep`, stores them in /var/lib/pyra-undervolt/found
+#   with the kernel they were found on. `apply` sets them on that kernel only.
+# - POINTS in /etc/default/pyra-undervolt, pairs of "kHz:uV" or "kHz:fused",
+#   set by hand. A kept point replaces the same kHz in POINTS.
 #
 # "KHZ:fused" sets a point to the minimum TI fused into this chip for it,
 # rounded up to the grid (`status` lists them). Only 1000 and 1500 MHz have
-# one (1024 and 1216 mV on the unit measured, against 1050 and 1250). They
-# are TI's per-chip guarantee, about 100 mV above the measured floors; the
-# module refuses to go below them above 1000 MHz.
-#
-# pyra-undervolt-find measures this chip's own floors for points at or below
-# 1000 MHz and keeps them in /var/lib/pyra-undervolt/found; `apply` puts them
-# over POINTS, on the kernel they were found on only.
+# one (1024 and 1216 mV on the unit measured, against 1050 and 1250); the
+# module refuses to go below them above 1000 MHz. It also refuses anything
+# above the device tree, more than 100 mV below it, or off the PMIC's 10 mV
+# grid. Measurements: experiments/undervolt/README.md.
 #
 # THE MODULE
 #
@@ -57,7 +54,7 @@ MOD=/usr/local/lib/pyra-undervolt/pyra_undervolt.ko
 	MOD="/usr/local/lib/pyra-undervolt/$(uname -r)/pyra_undervolt.ko"
 PARAM=/sys/module/pyra_undervolt/parameters
 CPU=/sys/devices/system/cpu/cpu0/cpufreq
-POINTS="750000:870000 1000000:fused 1500000:fused"
+POINTS=""
 [ -r /etc/default/pyra-undervolt ] && . /etc/default/pyra-undervolt
 FOUND=/var/lib/pyra-undervolt/found
 
@@ -156,8 +153,12 @@ found_points() {
 }
 
 apply() {
-	load
 	found_points
+	if [ -z "$POINTS" ]; then
+		say "nothing set: stock voltages"
+		return 0
+	fi
+	load
 	for pt in $POINTS; do
 		set_point "${pt%%:*}" "${pt#*:}"
 		say "$(grep -E "^ *${pt%%:*} " $PARAM/table)"
@@ -171,8 +172,9 @@ apply)  apply ;;
 set)    [ $# -eq 3 ] || die "usage: pyra-undervolt set KHZ UV"
         case $2${3#fused} in *[!0-9]*) die "KHZ is a number, UV a number or fused" ;; esac
         load; set_point "$2" "$3"; say "$(grep -E "^ *$2 " $PARAM/table)"; rail ;;
+load)   load ;;
 off)    if [ -d $PARAM ]; then rmmod pyra_undervolt; say "unloaded; every point is back to the table"; else say "not loaded"; fi ;;
 status) if [ -d $PARAM ]; then cat $PARAM/table; echo "fused minimums (kHz uV):"; cat $PARAM/fused; else say "not loaded (stock voltages)"; fi
         [ -r $FOUND ] && echo "found by pyra-undervolt-find: $(tr '\n' ' ' < $FOUND)"; rail ;;
-*)      sed -n '7,10p' "$0" | sed 's/^# \?//'; exit 2 ;;
+*)      sed -n '7,11p' "$0" | sed 's/^# \?//'; exit 2 ;;
 esac
