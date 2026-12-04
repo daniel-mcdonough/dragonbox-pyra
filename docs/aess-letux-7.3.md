@@ -340,5 +340,9 @@ Also seen: TS3A227E fails to probe (`gpiochip_lock_as_irq: tried to flag a GPIO 
 as output for IRQ`, then `Cannot request irq ... (-5)`), the jack-detect fault in
 `reports/letux-pyra-jack-detect.md`.
 
-Not done: listening on the speakers (nobody confirmed sound yet), the 44.1 kHz
+Heard by the owner: the 1 kHz tone played on the speakers through MultiMedia1 LP, with occasional pops in
+the two 1536/6144-frame runs, which are the ones that showed the XRUNs (0031). The third run (3072-frame
+periods) had no pops, but a steady tone cannot show the 0026 overrun.
+
+Not done: the 44.1 kHz
 sideband measurement (needs the line-in cable), and capture.
