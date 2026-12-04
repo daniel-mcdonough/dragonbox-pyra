@@ -18,8 +18,8 @@ tone sent at 48 kHz and 68.1 dB for 44.1 kHz resampled by PulseAudio
 said 44.1 kHz played 8.84% fast; that came from reading the code and the
 measurement shows it is wrong.
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
-port, without `experiments/aess/0029` and with 0026 and 0030. **Not tested on
-7.3.**
+port, without `experiments/aess/0029` and with 0026 and 0030. **On 7.3.7 on the Pyra, 2026-12-04 (`docs/aess-letux-7.3.md`, *Run on hardware*):**
+`RATE: [44100 48000]` on MultiMedia1 LP. The sidebands were not measured on 7.3.
 
 ---
 

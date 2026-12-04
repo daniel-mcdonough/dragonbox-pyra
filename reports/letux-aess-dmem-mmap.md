@@ -13,7 +13,7 @@ PulseAudio resamples), silence from alsa-lib's rate plugin, SIGBUS when the
 ring is read back
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
 port (`experiments/aess/0013`-`0032`). The fix is `experiments/aess/0032`.
-**Not tested on 7.3.**
+**Reproduced on 7.3.7 on the Pyra, 2026-12-04 (`docs/aess-letux-7.3.md`, *Run on hardware*):** MMAP offered, 16/8-bit stores 6144/6144 wrong, 32-bit none.
 
 ---
 

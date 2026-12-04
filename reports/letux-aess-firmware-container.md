@@ -15,7 +15,7 @@ installed instead of a file generated with the in-tree `asoc-fw` tool
 corrupt file. The hardening items have no observed failure on 7.3.
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
 port. The 5.6 workaround is `experiments/aess/0014`; the walker is also
-`experiments/aess/container-check.c`. **Not tested on 7.3.**
+`experiments/aess/container-check.c`. **Reproduced on 7.3.7 on the Pyra, 2026-12-04 (`docs/aess-letux-7.3.md`, *Run on hardware*):** `invalid header size ... size 0x1a5e8`, and the whole card fails.
 
 ---
 

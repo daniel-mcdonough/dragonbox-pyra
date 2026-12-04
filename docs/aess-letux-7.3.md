@@ -2,9 +2,10 @@
 
 > **Type: log.** A dated record of what was done and found: history, not instructions.
 
-Written 2026-10-20 from reading the code. **Nothing here has been built or booted
-on 7.3.** Everything marked "on hardware" comes from the 5.6.19-m4 kernel; on 7.3
-it is a code-reading finding until it is run.
+Written 2026-10-20 from reading the code. On 2026-12-04 letux 7.3.7 was built and
+booted on the Pyra, and five of the findings were reproduced on it; that run is the
+last section, *Run on hardware*. Everything else marked "on hardware" comes from the
+5.6.19-m4 kernel; on 7.3 it is a code-reading finding until it is run.
 
 This answers three questions: is upstream's AESS work in letux 7.3 "finished",
 is it better than ours, and what it would take to move the Pyra to it. For what
@@ -273,12 +274,11 @@ is expected not to appear at all (see above).
 
 ## Still open
 
-- None of this has been built. The first step is a `letux-7.3` +
-  `pyra_defconfig` cross-build. `pc/pyra-crossbuild.sh` only knows the 5.6
-  targets.
-- Whether 7.3's `build-aess-fw` firmware plays correctly on the Pyra, and
-  whether our 5.6 measurements (ping-pong overrun, pointer race) reproduce
-  with it.
+- Built and booted 2026-12-04 (*Run on hardware*, below): the `build-aess-fw`
+  firmware plays on the speakers, and the pointer race reproduces. Still
+  untested on 7.3: the DMEM overwrite past `D_PING` (only the configuration
+  that allows it was seen), the probe-order checks above, runtime PM, and the
+  ported fixes. `pc/pyra-crossbuild.sh` still only knows the 5.6 targets.
 
 ## Run on hardware: letux 7.3.7, 2026-12-04
 

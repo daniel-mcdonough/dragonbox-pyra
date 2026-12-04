@@ -9,8 +9,10 @@ AESS (ABE) up on the Pyra's 5.6.19 kernel. The development log (private notes;
 cited here as "development log §N") and `docs/audio.md` hold the history.
 **Checked against:** `omap-aess-7.3`, at the merge commit `ccf9ed1222bd2`
 (`letux/aess-v19`, `aess-asoc-fw-v6`, `aess-audio-test-v3` and `aess-abefw-v5`
-merged). Everything said about 7.3 comes from reading the code. **Nothing has
-been built or booted on 7.3.** The first pass was on `omap-aess-7.2`
+merged). On 2026-12-04, letux 7.3.7 (`letux-7.3.y`, same AESS files) was booted
+on the Pyra, and 0014, 0026, 0029, 0031 and 0032 were reproduced on it; 0028 was
+not tested (`docs/aess-letux-7.3.md`, *Run on hardware*). The rest of what is said
+about 7.3 comes from reading the code. The first pass was on `omap-aess-7.2`
 (`2ce199d13232`, 2026-08-26). The 7.2-to-7.3 diff fixes none of the class c
 items below. Line numbers are 7.3's; the few that moved since 7.2 (in
 `aess_port.c` and the end of `omap-aess-pcm.c`) moved because of unrelated
@@ -82,6 +84,6 @@ same code in 7.3. Not an omap-aess report.
 | `letux-aess-firmware-container.md` | 0014 (+0015, 0018 leftovers) | the linux-firmware `omap_aess-adfw.bin` cannot be loaded |
 | `letux-aess-equaliser-coefficients.md` | 0028 | every equaliser ran on stack contents (on 5.6; latent on 7.3) |
 
-Each report says what was checked in 7.3 and what is not known. The one caveat
-that applies to all of them: **they were found and measured on 5.6.19**. On
-7.3 they are code-reading findings until someone runs them.
+Each report says what was checked in 7.3 and what is not known. They were found and measured
+on 5.6.19. On 7.3.7 (2026-12-04) all but the equaliser one were reproduced; see
+each report's *Tested on* line.

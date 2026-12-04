@@ -13,7 +13,7 @@ includes the period ALSA picks by default.
 **Severity:** pulsing noise in place of audio, and writes into DMEM that
 belongs to other firmware data
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
-port. The fix is `experiments/aess/0026`. **Not tested on 7.3.**
+port. The fix is `experiments/aess/0026`. **On 7.3.7 on the Pyra, 2026-12-04 (`docs/aess-letux-7.3.md`, *Run on hardware*):** `PERIOD_BYTES` up to 24576 with 4 periods; unconstrained aplay picks a 49152-byte ring. The DMEM overwrite itself was not read back on 7.3.
 
 ---
 

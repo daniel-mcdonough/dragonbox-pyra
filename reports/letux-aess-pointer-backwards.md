@@ -14,7 +14,7 @@ Inaudible for 48 kHz PulseAudio streams. It produced replayed audio for
 resampled streams on the Pyra, but **that crackle turned out to have another
 cause** (see `letux-aess-dmem-mmap.md`).
 **Tested on:** Pyra V5.3 (OMAP5432 ES2.0), 5.6.19 with the Pyra's AESS forward
-port. The fix is `experiments/aess/0031`. **Not tested on 7.3.**
+port. The fix is `experiments/aess/0031`. **Reproduced on 7.3.7 on the Pyra, 2026-12-04 (`docs/aess-letux-7.3.md`, *Run on hardware*):** `hw_ptr` jumps a whole buffer in about 1 ms, 7 times in 6 s, each followed by XRUN; heard as pops.
 
 ---
 
