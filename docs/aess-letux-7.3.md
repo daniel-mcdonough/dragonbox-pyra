@@ -279,3 +279,66 @@ is expected not to appear at all (see above).
 - Whether 7.3's `build-aess-fw` firmware plays correctly on the Pyra, and
   whether our 5.6 measurements (ping-pong overrun, pointer race) reproduce
   with it.
+
+## Run on hardware: letux 7.3.7, 2026-12-04
+
+Built from `letux-7.3.y` (`b145c5e1d9b5d`, 2026-12-02) with `letux_lpae_defconfig`,
+cross-built in a debian:trixie container. Booted on the Pyra V5.3 test card (trixie
+rootfs) from its own extlinux slot. The AESS files in `letux-7.3.y` and `letux-current`
+(7.4-rc5, 2026-12-01) are the same as `omap-aess-7.3` apart from hns's McPDM latency
+and `MCPDM_CMD_INT` commits (the bug-2 fix) and a debugfs DMA API change.
+
+**Getting it to boot.** Done over the serial console (FTDI on `ttyO2`, 1500000 baud).
+- The boot hangs intermittently while omapdrm brings up the DSI panel
+  (`panel-btl507212-w677l`). The last line before the hang is
+  `[drm] Enabling DMM ywrap scrolling`. When it doesn't hang, the panel driver logs
+  `write cmd/reg(0) failed: -22` / `failed to configure panel` and boot carries on.
+  `modprobe.blacklist=omapdrm` avoids it; audio doesn't need the display.
+- Warm reboot doesn't reset the board: systemd-shutdown prints `Rebooting.` and the
+  board stays down until the hardware watchdog fires (systemd sets it to 10 min at
+  shutdown).
+- `omap_wdt.early_enable=1 omap_wdt.timer_margin=30` makes a hang reset itself
+  within 30 s. The kernel feeds the watchdog until userspace opens it, and
+  `CONFIG_WATCHDOG_OPEN_TIMEOUT=0`.
+- U-Boot 2016.11 rejects an extlinux entry whose `append` line is too long (about
+  800 characters failed, 557 was borderline, 376 works). It then boots the first
+  entry (`l0`, pyradef) without a message.
+- `ti_abb` fails to probe for both ABB regulators (`-EBUSY`, region conflict).
+  `cpufreq.off=1` was used for every run that booted; whether it is needed was
+  not isolated.
+- The trixie LED triggers are replaced by letux's DT defaults (heartbeat, timer,
+  mmc0), so the logo and mid LEDs blink. Writing `none` to each trigger stops it.
+
+**Firmware.** The linux-firmware `omap_aess-adfw.bin` (108008 bytes) fails exactly as
+predicted: `ASoC: invalid header size for type 0 at offset 0x0 size 0x1a5e8`, then
+`firmware exists but was not loaded`, and the whole card fails (`-22`); only HDMI is
+left. After that failure, reloading the modules with a different file on disk still
+reported size 0x1a5e8, so the failed load keeps the old buffer cached until reboot
+(probably a missing `release_firmware()`; not read in the code). The topology file
+built by `build-aess-fw`'s steps from the same tree, in an armhf container (141956
+bytes, firmware 9590), loads: card `Pyra`, MultiMedia1 LP is device 5. The driver
+logs `opp: no OPP data` / `No OPP definition`. `firmware_class.path=` on the 7.3
+command line lets the two files coexist, so 5.6 keeps the linux-firmware copy.
+
+**Opening the PCM.** With the mixers at their defaults, `hw:Pyra,5` fails with
+`Invalid argument` (no back end). The same routes as the 5.6 speaker port (the four
+DL1/DL2 switches on, both Media volumes 120, Handsfree L/R `HF DAC`) open it.
+
+**The faults, on 7.3.7:**
+
+| patch | result |
+| --- | --- |
+| 0029 | **Confirmed.** `--dump-hw-params` on device 5: `RATE: [44100 48000]` |
+| 0032 | **Confirmed.** `ACCESS: MMAP_INTERLEAVED`. `dmem-store-width` (card name changed to Pyra): 32-bit stores 0/6144 wrong, 16-bit and 8-bit 6144/6144, memcpy of odd chunks 4/6144, the same as on 5.6 |
+| 0026 | **Confirmed (configuration).** `PERIOD_BYTES [4096 24576]`, `PERIODS 4`, `BUFFER_BYTES` up to 49152. Unconstrained `aplay -v` picks 3072-frame periods, a 12288-frame (49152-byte) ring, twice the region. The DMEM overwrite itself was not read back |
+| 0031 | **Confirmed, and worse here.** 48 kHz with 1536/6144 frames: `hw_ptr` jumps about 6150-6200 frames in about 1 ms, 7 times in 6 s, each followed by `XRUN`; aplay prints `underrun!!!` while feeding normally |
+| 0036 | **Not seen.** `opp_level` reads 100 during playback with the speaker routes on: the topology fills `opp.widget[]`. The shift by -1 is still in the code, but this tree doesn't reach it |
+| 0014 | **Confirmed**, see Firmware |
+| 0028 | Not tested (latent; the topology has coefficient blocks) |
+
+Also seen: TS3A227E fails to probe (`gpiochip_lock_as_irq: tried to flag a GPIO set
+as output for IRQ`, then `Cannot request irq ... (-5)`), the jack-detect fault in
+`reports/letux-pyra-jack-detect.md`.
+
+Not done: listening on the speakers (nobody confirmed sound yet), the 44.1 kHz
+sideband measurement (needs the line-in cable), and capture.
