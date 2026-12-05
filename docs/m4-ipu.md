@@ -29,8 +29,22 @@ below).
 The cores are the **IPU subsystem**: a pair of Cortex-M4s sharing 64 KB of L2
 RAM at `0x55020000`, behind an IOMMU, with a hardware mailbox to the A15s. TI
 calls the subsystem Ducati or Benelli in older documents. The same framework
-also reaches the **C66x DSP**, which comes along for free because the driver and
+also reaches the **C64x+ DSP**, which comes along for free because the driver and
 the device tree changes cover both.
+
+What the TRM (SWPU249AG) says the two kinds of core are:
+
+- **The M4s** (§7.1.2): ARMv7-M with the DSP extensions (16-bit SIMD,
+  single-cycle multiply-accumulate) and hardware divide. The feature list names
+  no floating-point unit. That is the TRM's silence, not a hardware check;
+  firmware reading `CPACR`/`MVFR0` would settle it.
+- **The DSP** (§5.1, p. 1082): a derivative of the TMS320DMC64x+, a **32-bit
+  fixed-point** VLIW core, cut down to 4-issue from the C64x+'s 8, with four
+  16×16 multiply-accumulates per cycle, a 32 KiB L1 and a 128 KiB L2 cache. It
+  is not the floating-point C66x of TI's later DRA7/AM57x parts; this document
+  called it that until 2026-12-04. The TRM lists audio among its intended uses,
+  but on the Pyra audio goes through the separate AESS (`audio.md`), and
+  nothing loads firmware into the DSP.
 
 Measured on the unit, 2026-09-20:
 
@@ -679,7 +693,7 @@ than anything the mirrors showed:
 `ipcdev` at 2024 is a decade newer than `Hashcode/ipcdev` (2014), and OMAP5 is
 a first-class platform in it, not a leftover. `ipc-bios.bld` maps
 `PLATFORM=OMAP54XX` to `ti.platforms.sdp5430:IPU` for the M4 target and
-`ti.platforms.sdp5430:DSP` for the C66x, and `products.mak` already has the
+`ti.platforms.sdp5430:DSP` for the C64x+ DSP, and `products.mak` already has the
 `ti.targets.arm.elf.M4` slot to point at a compiler.
 
 **This is the general-purpose path, and it is the one to take.** `ipc-examples`

@@ -49,7 +49,7 @@ See docs/m4-ipu.md.
  
 +
 +/*
-+ * The two Cortex-M4s (ipu) and the C66x (dsp). Both are held in reset
++ * The two Cortex-M4s (ipu) and the C64x+ (dsp). Both are held in reset
 + * until remoteproc loads firmware into them; see docs/m4-ipu.md.
 + *
 + * No ti,timers or ti,watchdog-timers here, deliberately. omap5-uevm.dts

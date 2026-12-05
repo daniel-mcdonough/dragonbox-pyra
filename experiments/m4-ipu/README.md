@@ -1,6 +1,6 @@
 # remoteproc for the two Cortex-M4s and the DSP
 
-Making the OMAP5432's IPU subsystem — two Cortex-M4s — and its C66x DSP visible
+Making the OMAP5432's IPU subsystem — two Cortex-M4s — and its C64x+ DSP visible
 to Linux, and then running code on them. **Booted on 2026-09-20, and both M4s
 now execute**; the firmware that proves it is in `firmware/`. No default build
 carries any of this; `kernel-m4` has to be asked for by name.
