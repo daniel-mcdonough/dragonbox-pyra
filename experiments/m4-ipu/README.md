@@ -108,6 +108,11 @@ tree and decompiles the DTB. `device/pyra-m4-check.sh` is the on-device half.
 why it needs no AMMU programming and how each of its three claims is defended.
 `device/pyra-m4-run.sh` is the end-to-end test.
 
+`dsp-probe/` is the DSP's counterpart: about 400 hand-written C6000
+instructions, assembled with GNU binutils for `tic6x-elf`, that make the DSP
+report its CPU ID and try one floating-point multiply.
+`device/pyra-dsp-probe.sh` runs it; `docs/m4-ipu.md` has the result.
+
 ## What would come next
 
 Nothing past a heartbeat can be tested without a real firmware. TI's own IPC repositories are

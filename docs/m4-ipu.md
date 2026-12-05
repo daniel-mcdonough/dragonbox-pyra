@@ -47,9 +47,27 @@ What the TRM (SWPU249AG) says the two kinds of core are:
   is not the floating-point C66x of TI's later DRA7/AM57x parts; this document
   called it that until 2026-12-04. The TRM lists audio among its intended uses,
   but on the Pyra audio goes through the separate AESS (`audio.md`), and
-  nothing loads firmware into the DSP. This one is the TRM's word only: the
-  core ID is in the DSP's own `CSR`, which needs code running on the DSP to
-  read, and there is no C6000 toolchain in this repository.
+  nothing else loads firmware into the DSP.
+
+**The DSP, measured** (2026-12-04, its first boot on a Pyra). The probe in
+`experiments/m4-ipu/dsp-probe/`, hand-written C6000 assembly built with GNU
+binutils for `tic6x-elf`, is loaded by remoteproc like the M4 firmware and
+writes into a trace buffer (`device/pyra-dsp-probe.sh`; log in
+`experiments/m4-ipu/results/2026-12-04-dsp-probe-*.log`):
+
+    pyra-dsp-probe: csr=0x12000100 revid=0x00a00000
+    pyra-dsp-probe: mpysp 2.0*3.0=0x00000000 ierr=0x00000000
+
+- **CPU ID 0x12** (`CSR` 31:24), revision 0, little-endian (`CSR.EN`). TI's
+  guides name 0x0C (C64x), 0x10 (C64x+) and 0x14 (C674x) and call every other
+  value reserved (SPRU732J, SPRUFE8B Table 2-9). So it is not a stock C64x+,
+  and not a C674x either: an undocumented derivative, which is what the TRM's
+  "derivative of the TMS320DMC64x+" says.
+- **No floating point.** `MPYSP`, the single-precision multiply of the
+  floating-point C6000 cores, returned 0 instead of 6.0f (`0x40c00000`) and
+  raised no opcode exception (`IERR` 0): the encoding ran as some other,
+  integer operation. Floating point on this DSP is software.
+- `SYS_PD_REVID` (megamodule revision, TRM Table 5-92) reads `0x00a00000`.
 
 Measured on the unit, 2026-09-20:
 

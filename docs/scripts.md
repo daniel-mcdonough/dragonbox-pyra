@@ -150,6 +150,7 @@ The scripts that reach the Pyra over ssh read `PYRA_HOST`, and
 | `device/pyra-m4-check.sh` | Reports the state of the two Cortex-M4s and the DSP. Read-only, and safe on the stock kernel, so the before and after of installing `5.6.19-m4` can be compared. |
 | `device/pyra-m4-run.sh` | Loads the test firmware onto the IPU and proves both M4s are executing it, then removes the firmware again — `auto_boot` means a file left in `/lib/firmware` starts the cores at every boot. Needs `5.6.19-m4`. |
 | `device/pyra-m4-demo.sh` | The M4 demo for an audience: both cores' heartbeats live, their clock measured from each core's own cycle counter, a stop and restart that shows the count begin again from zero, and the firmware removed on exit. Needs `5.6.19-m4demo` or `5.6.19-m4`. |
+| `device/pyra-dsp-probe.sh` | Starts the DSP once with the probe firmware from `experiments/m4-ipu/dsp-probe/` and prints what it reports: its `CSR` (CPU ID) and megamodule revision, and whether a floating-point multiply works. Removes the firmware on exit. Needs `5.6.19-m4` or a successor. |
 | `device/pyra-gles2-smoke.c` | Minimal X11, EGL and GLES2 client, to prove the SGX path works. |
 | `device/pyra-exa-fallback-bench.c` | Isolates the cost of the driver's software fallbacks against its hardware paths. |
 | `device/pyra-hwreport.sh` | Collects the static picture of the machine into one file: CPU, GPU, memory, display, audio, thermal, kernel, GL, storage and load. For a bug report or for someone starting a port. Runs nothing, needs no root, and stays away from DPMS and `x11perf`, which can hang the display. |
@@ -193,7 +194,7 @@ marks (decided 2026-10-29):
 | `pyra-sleep-test.sh`, `pyra-modeset-hang-trap.sh`, `etc/sysctl.d/90-pyra-lockup-capture.conf` | developer-only (debugging) |
 | `pyra-cpu-attribution.sh`, `pyra-x-load-profile.sh`, `pyra-idle-profile.sh`, `pyra-freq-profile.sh`, `pyra-governor-sweep.sh` | developer-only (profiling) |
 | `pyra-thermal-probe.sh`, `pyra-llama-bench.sh`, `pyra-ceiling-cost.sh`, `pyra-charge-probe.sh`, `pyra-chgwatch.sh`, `pyra-anno1602-test.sh` | developer-only (measurement) |
-| `pyra-m4-check.sh`, `pyra-m4-run.sh` | developer-only (M4 experiments) |
+| `pyra-m4-check.sh`, `pyra-m4-run.sh`, `pyra-dsp-probe.sh` | developer-only (M4 and DSP experiments) |
 | `pyra-exa-fallback-bench.c`, `pyra-gles2-smoke.c` | developer-only (sources) |
 
 Each systemd unit sits beside the script it belongs to. Prep and

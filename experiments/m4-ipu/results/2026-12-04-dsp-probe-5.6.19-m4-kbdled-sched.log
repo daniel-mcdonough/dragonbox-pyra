@@ -1,0 +1,30 @@
+# first run: CSR and REVID only
+state: running
+trace:
+    | pyra-dsp-probe: csr=0x12000100 revid=0x00a00000
+state after stop: offline
+kernel log:
+    [15545.086973] remoteproc remoteproc0: powering up 44000000.ocp:dsp
+    [15545.088133] remoteproc remoteproc0: Booting fw image omap5-dsp-fw.xe64T, size 5496
+    [15545.089685] omap-iommu 4a066000.mmu: 4a066000.mmu: version 2.0
+    [15545.093214] remoteproc remoteproc0: remote processor 44000000.ocp:dsp is now up
+    [15546.112102] remoteproc remoteproc0: stopped remote processor 44000000.ocp:dsp
+exit=0
+ls: cannot access '/lib/firmware/omap5-dsp-fw.xe64T': No such file or directory
+offline
+
+# second run: plus the MPYSP floating-point test
+state: running
+trace:
+    | pyra-dsp-probe: csr=0x12000100 revid=0x00a00000
+    | pyra-dsp-probe: mpysp 2.0*3.0=0x00000000 ierr=0x00000000
+state after stop: offline
+kernel log:
+    [15620.440867] remoteproc remoteproc0: powering up 44000000.ocp:dsp
+    [15620.442154] remoteproc remoteproc0: Booting fw image omap5-dsp-fw.xe64T, size 6232
+    [15620.443693] omap-iommu 4a066000.mmu: 4a066000.mmu: version 2.0
+    [15620.446309] remoteproc remoteproc0: remote processor 44000000.ocp:dsp is now up
+    [15621.474474] remoteproc remoteproc0: stopped remote processor 44000000.ocp:dsp
+exit=0
+ls: cannot access '/lib/firmware/omap5-dsp-fw.xe64T': No such file or directory
+offline
