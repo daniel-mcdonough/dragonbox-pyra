@@ -42,7 +42,7 @@ The thermal envelope, not the clock ceiling, decides what the machine sustains.
 | RAM | 4 GB, 2x EMIF, 531 MHz, **no swap configured** | Measured |
 | RAM chips and timings | Samsung K4B8G1646D (early 2 GB units: Micron MT41K256M16HA-125), a DDR3L-1600 bin run at 533 MHz with DDR3-1066 timings. **U-Boot sets the timings**, so bandwidth can differ between U-Boot builds, and some CPU boards fail RAM calibration at boot | Community report: [part](https://pyra-handheld.com/boards/posts/1711954/), [timings](https://pyra-handheld.com/boards/posts/1712922/), [EMIF power saving](https://pyra-handheld.com/boards/posts/1713378/) |
 | Memory peak, theoretical | ~8.5 GB/s (2 x 32-bit x ~1064 MT/s) | Reasoning |
-| Memory, single-core `memcpy` | **2130 MB/s** — i.e. ~4.3 GB/s of traffic | Measured |
+| Memory, single core, from DRAM | `memcpy` **~930 MB/s** (~1.9 GB/s of traffic); NEON streaming read **2.8–3.4 GB/s**. A 1 MB `memcpy` stays in L2 and reads 2130 MB/s (memory-optimization.md §1) | Measured |
 | L3 / DMM / EMIF interconnect | 265 MHz — already the top CORE operating point | Measured |
 | Panel | BOE btl507212-w677l, 720x1280, 60 Hz, MIPI DSI 4-lane, **video mode burst** | Kernel source |
 | Desktop orientation | 1280x720, rotated 270° **in hardware** by the TILER | Measured |

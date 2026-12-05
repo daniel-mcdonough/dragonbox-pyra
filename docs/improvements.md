@@ -625,7 +625,7 @@ than allocated on the GPU:
 
 | path | throughput |
 | --- | --- |
-| `memcpy` in userspace, for reference | 2130 MB/s |
+| `memcpy` of 1 MB in userspace (L2-resident), for reference | 2130 MB/s |
 | GC320 hardware copy | 1750 MB/s |
 | X server software `fb` copy | 161 MB/s |
 

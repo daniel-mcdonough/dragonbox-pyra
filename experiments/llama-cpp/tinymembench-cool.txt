@@ -1,0 +1,135 @@
+tinymembench v0.4.9 (simple benchmark for memory throughput and latency)
+
+==========================================================================
+== Memory bandwidth tests                                               ==
+==                                                                      ==
+== Note 1: 1MB = 1000000 bytes                                          ==
+== Note 2: Results for 'copy' tests show how many bytes can be          ==
+==         copied per second (adding together read and writen           ==
+==         bytes would have provided twice higher numbers)              ==
+== Note 3: 2-pass copy means that we are using a small temporary buffer ==
+==         to first fetch data into it, and only then write it to the   ==
+==         destination (source -> L1 cache, L1 cache -> destination)    ==
+== Note 4: If sample standard deviation exceeds 0.1%, it is shown in    ==
+==         brackets                                                     ==
+==========================================================================
+
+ C copy backwards                                     :    999.1 MB/s (0.9%)
+ C copy backwards (32 byte blocks)                    :   1005.9 MB/s (1.0%)
+ C copy backwards (64 byte blocks)                    :   1006.0 MB/s (0.8%)
+ C copy                                               :    999.4 MB/s (0.9%)
+ C copy prefetched (32 bytes step)                    :   1078.5 MB/s (0.4%)
+ C copy prefetched (64 bytes step)                    :   1071.8 MB/s (0.3%)
+ C 2-pass copy                                        :    847.6 MB/s (1.1%)
+ C 2-pass copy prefetched (32 bytes step)             :    967.9 MB/s (0.7%)
+ C 2-pass copy prefetched (64 bytes step)             :    967.5 MB/s (1.2%)
+ C fill                                               :   1139.5 MB/s
+ C fill (shuffle within 16 byte blocks)               :   1144.3 MB/s (0.5%)
+ C fill (shuffle within 32 byte blocks)               :   1144.6 MB/s (0.4%)
+ C fill (shuffle within 64 byte blocks)               :   1147.8 MB/s (0.3%)
+ ---
+ standard memcpy                                      :    926.5 MB/s (1.1%)
+ standard memset                                      :   1144.9 MB/s (0.4%)
+ ---
+ NEON read                                            :   2784.0 MB/s (0.8%)
+ NEON read prefetched (32 bytes step)                 :   3379.7 MB/s (0.8%)
+ NEON read prefetched (64 bytes step)                 :   3384.7 MB/s (1.2%)
+ NEON read 2 data streams                             :   2751.4 MB/s (2.0%)
+ NEON read 2 data streams prefetched (32 bytes step)  :   3088.7 MB/s (1.3%)
+ NEON read 2 data streams prefetched (64 bytes step)  :   3260.4 MB/s (1.4%)
+ NEON copy                                            :   1005.4 MB/s (1.2%)
+ NEON copy prefetched (32 bytes step)                 :   1082.9 MB/s (1.5%)
+ NEON copy prefetched (64 bytes step)                 :   1082.6 MB/s (1.0%)
+ NEON unrolled copy                                   :    934.7 MB/s (2.5%)
+ NEON unrolled copy prefetched (32 bytes step)        :   1063.3 MB/s
+ NEON unrolled copy prefetched (64 bytes step)        :   1099.7 MB/s (1.5%)
+ NEON copy backwards                                  :   1004.7 MB/s (1.6%)
+ NEON copy backwards prefetched (32 bytes step)       :   1075.0 MB/s (1.6%)
+ NEON copy backwards prefetched (64 bytes step)       :   1074.4 MB/s (1.8%)
+ NEON 2-pass copy                                     :    862.7 MB/s (1.8%)
+ NEON 2-pass copy prefetched (32 bytes step)          :    975.8 MB/s (2.5%)
+ NEON 2-pass copy prefetched (64 bytes step)          :    937.1 MB/s (1.1%)
+ NEON unrolled 2-pass copy                            :    865.2 MB/s (2.4%)
+ NEON unrolled 2-pass copy prefetched (32 bytes step) :   1018.6 MB/s (1.2%)
+ NEON unrolled 2-pass copy prefetched (64 bytes step) :    995.3 MB/s (1.3%)
+ NEON fill                                            :   1145.1 MB/s (1.3%)
+ NEON fill backwards                                  :   1143.1 MB/s (0.4%)
+ VFP copy                                             :    950.5 MB/s (2.1%)
+ VFP 2-pass copy                                      :    783.6 MB/s (1.2%)
+ ARM fill (STRD)                                      :   1145.0 MB/s (0.7%)
+ ARM fill (STM with 8 registers)                      :   1144.1 MB/s (1.0%)
+ ARM fill (STM with 4 registers)                      :   1144.8 MB/s (1.0%)
+ ARM copy prefetched (incr pld)                       :   1082.7 MB/s (1.5%)
+ ARM copy prefetched (wrap pld)                       :   1041.5 MB/s (1.3%)
+ ARM 2-pass copy prefetched (incr pld)                :    983.6 MB/s (1.8%)
+ ARM 2-pass copy prefetched (wrap pld)                :    951.7 MB/s (2.6%)
+
+==========================================================================
+== Framebuffer read tests.                                              ==
+==                                                                      ==
+== Many ARM devices use a part of the system memory as the framebuffer, ==
+== typically mapped as uncached but with write-combining enabled.       ==
+== Writes to such framebuffers are quite fast, but reads are much       ==
+== slower and very sensitive to the alignment and the selection of      ==
+== CPU instructions which are used for accessing memory.                ==
+==                                                                      ==
+== Many x86 systems allocate the framebuffer in the GPU memory,         ==
+== accessible for the CPU via a relatively slow PCI-E bus. Moreover,    ==
+== PCI-E is asymmetric and handles reads a lot worse than writes.       ==
+==                                                                      ==
+== If uncached framebuffer reads are reasonably fast (at least 100 MB/s ==
+== or preferably >300 MB/s), then using the shadow framebuffer layer    ==
+== is not necessary in Xorg DDX drivers, resulting in a nice overall    ==
+== performance improvement. For example, the xf86-video-fbturbo DDX     ==
+== uses this trick.                                                     ==
+==========================================================================
+
+ NEON read (from framebuffer)                         :    120.7 MB/s (0.5%)
+ NEON copy (from framebuffer)                         :     42.1 MB/s (0.4%)
+ NEON 2-pass copy (from framebuffer)                  :     41.7 MB/s (1.5%)
+ NEON unrolled copy (from framebuffer)                :    289.6 MB/s (2.1%)
+ NEON 2-pass unrolled copy (from framebuffer)         :    259.2 MB/s (0.5%)
+ VFP copy (from framebuffer)                          :    277.8 MB/s (0.5%)
+ VFP 2-pass copy (from framebuffer)                   :    245.8 MB/s (0.2%)
+ ARM copy (from framebuffer)                          :     86.2 MB/s (0.3%)
+ ARM 2-pass copy (from framebuffer)                   :     83.1 MB/s (0.2%)
+
+==========================================================================
+== Memory latency test                                                  ==
+==                                                                      ==
+== Average time is measured for random memory accesses in the buffers   ==
+== of different sizes. The larger is the buffer, the more significant   ==
+== are relative contributions of TLB, L1/L2 cache misses and SDRAM      ==
+== accesses. For extremely large buffer sizes we are expecting to see   ==
+== page table walk with several requests to SDRAM for almost every      ==
+== memory access (though 64MiB is not nearly large enough to experience ==
+== this effect to its fullest).                                         ==
+==                                                                      ==
+== Note 1: All the numbers are representing extra time, which needs to  ==
+==         be added to L1 cache latency. The cycle timings for L1 cache ==
+==         latency can be usually found in the processor documentation. ==
+== Note 2: Dual random read means that we are simultaneously performing ==
+==         two independent memory accesses at a time. In the case if    ==
+==         the memory subsystem can't handle multiple outstanding       ==
+==         requests, dual random read has the same timings as two       ==
+==         single reads performed one after another.                    ==
+==========================================================================
+
+block size : single random read / dual random read
+      1024 :    0.0 ns          /     0.0 ns 
+      2048 :    0.0 ns          /     0.0 ns 
+      4096 :    0.0 ns          /     0.0 ns 
+      8192 :    0.0 ns          /     0.0 ns 
+     16384 :    0.0 ns          /     0.0 ns 
+     32768 :    0.0 ns          /     0.0 ns 
+     65536 :    5.3 ns          /     8.1 ns 
+    131072 :    8.1 ns          /    10.8 ns 
+    262144 :   11.7 ns          /    14.6 ns 
+    524288 :   13.5 ns          /    16.9 ns 
+   1048576 :   14.7 ns          /    18.1 ns 
+   2097152 :   27.1 ns          /    38.0 ns 
+   4194304 :  101.0 ns          /   155.4 ns 
+   8388608 :  140.0 ns          /   199.4 ns 
+  16777216 :  159.5 ns          /   218.1 ns 
+  33554432 :  170.7 ns          /   231.3 ns 
+  67108864 :  187.8 ns          /   262.0 ns 

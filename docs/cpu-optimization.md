@@ -217,7 +217,7 @@ prefetch. Anything that pulls pixels back from the GPU pays this. Do not do it
 per frame. → `memory-optimization.md`
 
 **The X server's own software fallback paths.** X's software `fb` copy runs at
-161 MB/s where a plain userspace `memcpy` on the same CPU at the same clock does
+161 MB/s where a plain userspace `memcpy` of 1 MB on the same CPU at the same clock does
 2130 MB/s — 13x slower. The gap is not the CPU; it is generic per-pixel code.
 When a driver path falls back, it falls back a long way.
 

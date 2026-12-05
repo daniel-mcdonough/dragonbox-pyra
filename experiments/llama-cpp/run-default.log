@@ -1,0 +1,18 @@
+soak 30s temp=79362 freq=1250000
+soak 60s temp=72972 freq=1250000
+soak 90s temp=69564 freq=1500000
+soak 120s temp=74995 freq=1500000
+soak 150s temp=75528 freq=1250000
+soak 180s temp=77658 freq=1250000
+soak 210s temp=76806 freq=1250000
+| model                          |       size |     params | backend    | threads |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       1 |            pp32 |          0.23 ± 0.00 |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       1 |            tg16 |          0.16 ± 0.00 |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       2 |            pp32 |          0.38 ± 0.00 |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       2 |            tg16 |          0.26 ± 0.00 |
+
+build: unknown (0)
+during bench: temp avg 76.5 max 82.8 C, min freq 1000000 kHz, samples 507
+
+[exited with code 0]

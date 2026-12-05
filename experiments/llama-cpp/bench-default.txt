@@ -1,0 +1,8 @@
+| model                          |       size |     params | backend    | threads |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       1 |            pp32 |          0.23 ± 0.00 |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       1 |            tg16 |          0.16 ± 0.00 |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       2 |            pp32 |          0.38 ± 0.00 |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       2 |            tg16 |          0.26 ± 0.00 |
+
+build: unknown (0)

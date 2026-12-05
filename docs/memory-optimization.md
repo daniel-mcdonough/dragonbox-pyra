@@ -21,15 +21,26 @@ argument produced no measurable improvement at all.
 | Clock | 531 MHz (~1062 MT/s) | Measured via `omapconf` |
 | L3 / DMM / EMIF interconnect | 265 MHz — **already the top CORE operating point** | Measured |
 | Theoretical peak | 2 x 32-bit x ~1062 MT/s ≈ **8.5 GB/s** | Reasoning |
-| Single-core `memcpy`, userspace | **2130 MB/s**, i.e. ~4.3 GB/s of traffic | Measured |
+| Single-core `memcpy`, from DRAM | **~930 MB/s**, i.e. ~1.9 GB/s of traffic | Measured (tinymembench) |
+| Single-core NEON streaming read, from DRAM | **2.8 GB/s**, 3.4 GB/s with prefetch | Measured (tinymembench) |
+| Single-core `memcpy`, 1 MB (L2-resident) | 2130 MB/s | Measured |
 | GC320 hardware blit | **1750 MB/s**, i.e. ~3.5 GB/s of traffic | Measured |
 | Display scanout, continuous | **221 MB/s** of reads | Reasoning |
 | Swap | **none configured** | Measured |
 
-One core doing `memcpy` reaches about half the theoretical peak. That is a
-respectable result and it also means **one core can saturate a meaningful
-fraction of the machine's total memory bandwidth on its own**, leaving the GPU
-and the display controller to contend for what is left.
+One core streaming reads with NEON reaches about 40% of the theoretical peak;
+a `memcpy` gets about a fifth. That still means **one core can take a
+meaningful fraction of the machine's total memory bandwidth on its own**,
+leaving the GPU and the display controller to contend for what is left.
+
+The DRAM figures are tinymembench (`pc/pyra-llama-build.sh` builds it), run on
+2026-12-04 at 1.25–1.5 GHz; the full output is
+`experiments/llama-cpp/tinymembench-cool.txt`. The 2130 MB/s `memcpy` this
+table used to quote as memory bandwidth comes from
+`device/pyra-exa-fallback-bench.c`, whose buffers are 1 MB each: source and
+destination together fit the 2 MB L2, so it measures the cache, not DRAM. It is
+still the right reference for the fallback comparisons in §4, which copy
+similarly sized regions.
 
 > **A note on the memory type.** The Pyra's OMAP5432 is the DDR3/DDR3L variant
 > of the part, and the board is built with 4 GB of DDR3L. `omapconf` reports
@@ -70,7 +81,7 @@ less of what there is.
 This section exists because the obvious model of this machine is wrong in a way
 that has cost this project two phases of work.
 
-**The model:** shared memory, one pool, 8.5 GB/s theoretical and about half that
+**The model:** shared memory, one pool, 8.5 GB/s theoretical and about 40% of that
 achievable, a permanent 221 MB/s display tenant. Therefore reduce traffic and
 frames get faster.
 
@@ -195,7 +206,7 @@ The single most dramatic ratio measured on this machine.
 
 | Path | Throughput |
 | --- | --- |
-| userspace `memcpy`, for reference | 2130 MB/s |
+| userspace `memcpy` of 1 MB (L2-resident), for reference | 2130 MB/s |
 | GC320 hardware copy | 1750 MB/s |
 | X server software `fb` copy | 161 MB/s |
 | `PutImage` into a GPU surface | 318 MB/s |

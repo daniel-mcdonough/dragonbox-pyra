@@ -1,0 +1,39 @@
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       2 |            tg16 |          0.26 ± 0.00 |
+
+build: unknown (0)
+during bench: temp avg 76.5 max 82.8 C, min freq 1000000 kHz, samples 507
+
+[exited with code 0]
+=== tinymembench (performance governor, daemon on)
+ C copy backwards                                     :    893.6 MB/s (0.8%)
+ C copy backwards (32 byte blocks)                    :    898.1 MB/s (1.0%)
+ C copy backwards (64 byte blocks)                    :    900.5 MB/s (1.0%)
+ C copy                                               :    894.3 MB/s (1.1%)
+ C copy prefetched (32 bytes step)                    :    968.4 MB/s (0.9%)
+ C copy prefetched (64 bytes step)                    :    968.3 MB/s (1.0%)
+ standard memcpy                                      :    831.6 MB/s (0.7%)
+ standard memset                                      :   1048.0 MB/s (0.3%)
+ NEON read                                            :   2481.6 MB/s (0.4%)
+ NEON read prefetched (32 bytes step)                 :   2989.7 MB/s (2.1%)
+ NEON read prefetched (64 bytes step)                 :   2997.5 MB/s (0.8%)
+ NEON read 2 data streams                             :   2439.0 MB/s (0.7%)
+=== tuned, daemon on
+soak 30s temp=81492 freq=1000000
+soak 60s temp=76380 freq=1250000
+soak 90s temp=81492 freq=1250000
+soak 121s temp=81066 freq=1250000
+soak 151s temp=83196 freq=1250000
+soak 181s temp=82770 freq=1000000
+| model                          |       size |     params | backend    | threads |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       1 |            pp64 |          1.21 ± 0.00 |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       1 |            tg32 |          0.51 ± 0.00 |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       2 |            pp64 |          2.01 ± 0.02 |
+| lfm2 1.2B Q4_K - Medium        | 694.76 MiB |     1.17 B | CPU        |       2 |            tg32 |          0.88 ± 0.03 |
+
+build: unknown (0)
+during bench: temp avg 76.7 max 83.6 C, min freq 1000000 kHz, samples 315
+=== tuned, 1.5 GHz pinned, daemon off
+ABORT in soak: 97680 mC
+
+[exited with code 255]
