@@ -1,0 +1,18 @@
+temp 43578 max 1500000   (performance governor, pinned to cpu1 with taskset, 300 s of audio per run)
+r1 system 300 s of audio in 3.806 s CPU = 1.27% of a core (13537.3) freq=1500000
+r1 debian 300 s of audio in 3.772 s CPU = 1.26% of a core (13537.3) freq=1500000
+r1 neon 300 s of audio in 3.574 s CPU = 1.19% of a core (13537.3) freq=1500000
+r2 system 300 s of audio in 3.801 s CPU = 1.27% of a core (13537.3) freq=1500000
+r2 debian 300 s of audio in 3.769 s CPU = 1.26% of a core (13537.3) freq=1500000
+r2 neon 300 s of audio in 3.572 s CPU = 1.19% of a core (13537.3) freq=1500000
+r3 system 300 s of audio in 3.801 s CPU = 1.27% of a core (13537.3) freq=1500000
+r3 debian 300 s of audio in 3.770 s CPU = 1.26% of a core (13537.3) freq=1500000
+r3 neon 300 s of audio in 3.572 s CPU = 1.19% of a core (13537.3) freq=1500000
+r4 system 300 s of audio in 3.801 s CPU = 1.27% of a core (13537.3) freq=1500000
+r4 debian 300 s of audio in 3.770 s CPU = 1.26% of a core (13537.3) freq=1500000
+r4 neon 300 s of audio in 3.576 s CPU = 1.19% of a core (13537.3) freq=1500000
+r5 system 300 s of audio in 3.801 s CPU = 1.27% of a core (13537.3) freq=1500000
+r5 debian 300 s of audio in 3.772 s CPU = 1.26% of a core (13537.3) freq=1500000
+r5 neon 300 s of audio in 3.572 s CPU = 1.19% of a core (13537.3) freq=1500000
+	libspeexdsp.so.1 => /home/pyra/speexdsp/neon/libspeexdsp.so.1 (0xb6eb0000)
+temp 69564

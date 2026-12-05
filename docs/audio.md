@@ -132,7 +132,10 @@ plus PulseAudio over 30 s, `ondemand`): straight to `hw:L15,5`, 1.2% of a core;
 through PulseAudio with `speex-float-1`, 11.5%; through PulseAudio at 48 kHz
 (no resampling), 6.9%. So `speex-float-1` itself costs about 4.6% of a core
 (the difference), and most of the 11.5% is PulseAudio. A kernel offering
-44.1 kHz would save that 4.6% for 25 dB more residue.
+44.1 kHz would save that 4.6% for 25 dB more residue. Of the 4.6%, the
+resampling arithmetic itself is only about 1.3% of a core at 1.5 GHz, and
+building speexdsp with NEON saves 0.08% of it, so that is not a lever
+(`experiments/speexdsp-neon/`).
 
 So the kernel still doesn't advertise 44100 (`experiments/aess/0029`). The sink is pinned
 at 48000 and PulseAudio converts 44.1 kHz material with `speex-float-1` — not

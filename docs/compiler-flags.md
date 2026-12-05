@@ -118,7 +118,9 @@ packages with these flags buys the hardware divider and A15 scheduling, a few
 percent at most. The big wins come from code that carries its own NEON behind
 `__ARM_NEON` and so compiled it out: llama.cpp got 3.4×, and the SoH audio
 mixer (§1.1) was the same story. Emulators and game engines are the likely
-candidates.
+candidates. Dormant NEON is not automatically worth having, though: speexdsp
+(PulseAudio's resampler) has it compiled out, and building it in saves 0.08% of
+a core (`experiments/speexdsp-neon/`). Measure first.
 
 To repeat the count for one library (on a PC, with LLVM installed):
 
