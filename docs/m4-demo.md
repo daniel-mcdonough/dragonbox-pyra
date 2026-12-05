@@ -31,13 +31,16 @@ are the most useful thing you can add (see "If you post results").
 ## What you will see
 
 `sudo ./pyra-m4-demo.sh` goes through four steps. From the 2026-10-18 run,
-trimmed:
+trimmed. The two `fpu=` lines were added to the firmware on 2026-12-04 and
+come from that day's run:
 
     | pyra-m4-hello: running on the OMAP5432 IPU (2 x Cortex-M4)
     | core0: state=alive beats=0000000001
     | core1: state=alive beats=0000000001
     | core0 clock-src=systick dwt-ctrl=0x4f000000 dwt-fault=0 systick=0x00000005
     | core1 clock-src=systick dwt-ctrl=0x4f000000 dwt-fault=0 systick=0x00000005
+    | core0 fpu=no  cpuid=0x410fc241 cpacr=0x00000000 mvfr0=0x00000000 mvfr1=0x00000000
+    | core1 fpu=no  cpuid=0x410fc241 cpacr=0x00000000 mvfr0=0x00000000 mvfr1=0x00000000
 
     == live, 15s ==
            t   core0-beats        MHz   core1-beats        MHz

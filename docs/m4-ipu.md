@@ -36,15 +36,20 @@ What the TRM (SWPU249AG) says the two kinds of core are:
 
 - **The M4s** (§7.1.2): ARMv7-M with the DSP extensions (16-bit SIMD,
   single-cycle multiply-accumulate) and hardware divide. The feature list names
-  no floating-point unit. That is the TRM's silence, not a hardware check;
-  firmware reading `CPACR`/`MVFR0` would settle it.
+  no floating-point unit, and **the hardware agrees** (measured 2026-12-04 by
+  the demo firmware, `results/2026-12-04-m4-demo-fpu-*.log` in
+  `experiments/m4-ipu/`): both cores read `CPUID` 0x410fc241 (Cortex-M4 r0p1),
+  and `CPACR.CP10/CP11` stay zero after full access is written, with
+  `MVFR0`/`MVFR1` zero. No FPU: floating point on them is software emulation.
 - **The DSP** (§5.1, p. 1082): a derivative of the TMS320DMC64x+, a **32-bit
   fixed-point** VLIW core, cut down to 4-issue from the C64x+'s 8, with four
   16×16 multiply-accumulates per cycle, a 32 KiB L1 and a 128 KiB L2 cache. It
   is not the floating-point C66x of TI's later DRA7/AM57x parts; this document
   called it that until 2026-12-04. The TRM lists audio among its intended uses,
   but on the Pyra audio goes through the separate AESS (`audio.md`), and
-  nothing loads firmware into the DSP.
+  nothing loads firmware into the DSP. This one is the TRM's word only: the
+  core ID is in the DSP's own `CSR`, which needs code running on the DSP to
+  read, and there is no C6000 toolchain in this repository.
 
 Measured on the unit, 2026-09-20:
 

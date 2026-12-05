@@ -103,13 +103,32 @@ static const char banner[] =
 #define DWTF_OFF	(sizeof("coreN clock-src=none    dwt-ctrl=0x00000000 dwt-fault=") - 1)
 #define STCSR_OFF	(sizeof("coreN clock-src=none    dwt-ctrl=0x00000000 dwt-fault=0 systick=") - 1)
 
+/*
+ * Which core this is, and whether it has a floating-point unit. The TRM
+ * (SWPU249AG §7.1.2) lists the DSP extensions but no FPU, and silence is not
+ * proof. ARMv7-M says CPACR.CP10/CP11 are RAZ/WI without an FPU, so writing
+ * full access and reading it back answers it; MVFR0/MVFR1 read zero without
+ * one too. CPACR is put back afterwards; this firmware is soft-float.
+ */
+#define FPU_TEXT	"coreN fpu=?   cpuid=0x00000000 cpacr=0x00000000 mvfr0=0x00000000 mvfr1=0x00000000\n"
+#define FPU_OFF		(sizeof("coreN fpu=") - 1)
+#define CPUID_OFF	(sizeof("coreN fpu=?   cpuid=") - 1)
+#define CPACR_OFF	(sizeof("coreN fpu=?   cpuid=0x00000000 cpacr=") - 1)
+#define MVFR0_OFF	(sizeof("coreN fpu=?   cpuid=0x00000000 cpacr=0x00000000 mvfr0=") - 1)
+#define MVFR1_OFF	(sizeof("coreN fpu=?   cpuid=0x00000000 cpacr=0x00000000 mvfr0=0x00000000 mvfr1=") - 1)
+
 /* All in the Private Peripheral Bus, which is inside the core: these never
  * go through the AMMU or the IOMMU, so they are as safe to touch as the
  * carveout is. */
 #define SYST_CSR	(*(volatile uint32_t *)0xe000e010u)
 #define SYST_RVR	(*(volatile uint32_t *)0xe000e014u)
 #define SYST_CVR	(*(volatile uint32_t *)0xe000e018u)
+#define SCB_CPUID	(*(volatile uint32_t *)0xe000ed00u)
 #define SCB_CCR		(*(volatile uint32_t *)0xe000ed14u)
+#define SCB_CPACR	(*(volatile uint32_t *)0xe000ed88u)
+#define SCB_MVFR0	(*(volatile uint32_t *)0xe000ef40u)
+#define SCB_MVFR1	(*(volatile uint32_t *)0xe000ef44u)
+#define CPACR_CP10_11	(0xfu << 20)
 #define SCB_CFSR	(*(volatile uint32_t *)0xe000ed28u)
 #define DEMCR		(*(volatile uint32_t *)0xe000edfcu)
 #define DWT_CTRL	(*(volatile uint32_t *)0xe0001000u)
@@ -324,6 +343,9 @@ static void write_template(void)
 		line = d;
 		put(&d, SRC_TEXT);
 		line[4] = (char)('0' + id);
+		line = d;
+		put(&d, FPU_TEXT);
+		line[4] = (char)('0' + id);
 	}
 #endif
 	*d = '\0';	/* trace0 is read with strnlen(); keep it a string */
@@ -397,6 +419,7 @@ void m4_main(unsigned id)
 	{
 		volatile char *cyc = find_tagged(id, "coreN cpu-cycles=");
 		volatile char *src = find_tagged(id, "coreN clock-src=");
+		volatile char *fpu = find_tagged(id, "coreN fpu=");
 		struct systick_acc st = { 0, 0 };
 		uint32_t dwt_ctrl = 0, st_csr = 0;
 		int dwt_fault = 0;
@@ -416,6 +439,22 @@ void m4_main(unsigned id)
 			put_hex32_at(src + DWTC_OFF, dwt_ctrl);
 			src[DWTF_OFF] = dwt_fault ? '1' : '0';
 			put_hex32_at(src + STCSR_OFF, st_csr);
+		}
+		if (fpu) {
+			uint32_t old = SCB_CPACR, cpacr;
+
+			SCB_CPACR = old | CPACR_CP10_11;
+			__asm__ volatile ("dsb\n\tisb" ::: "memory");
+			cpacr = SCB_CPACR;
+			SCB_CPACR = old;
+			__asm__ volatile ("dsb\n\tisb" ::: "memory");
+			for (i = 0; i < 3; i++)
+				fpu[FPU_OFF + i] =
+				    ((cpacr & CPACR_CP10_11) ? "yes" : "no ")[i];
+			put_hex32_at(fpu + CPUID_OFF, SCB_CPUID);
+			put_hex32_at(fpu + CPACR_OFF, cpacr);
+			put_hex32_at(fpu + MVFR0_OFF, SCB_MVFR0);
+			put_hex32_at(fpu + MVFR1_OFF, SCB_MVFR1);
 		}
 		if (cyc && clk == CLK_NONE)
 			for (i = 0; i < BEATS_LEN; i++)
