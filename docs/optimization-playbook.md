@@ -91,11 +91,16 @@ Ranked by what to do next, not by size. Full evidence in `improvements.md`.
 
 ### Worth a look, cheaply
 
+The three audio rows below (marked *direct link only*) apply to kernels without the AESS patches, such as
+stock `5.6.19-pyradef`. On every `-m4` kernel the `aess` sink is already stereo at 48 kHz, PulseAudio
+already resamples with `speex-float-1`, and the DSP does the conversion to the codec's link rate
+(`audio.md`, "The AESS path"; the direct-link items are under "Open, and untested").
+
 | Item | Why | Caveat |
 | --- | --- | --- |
-| **The 2-channel PulseAudio sink** | Everything downstream of conversion moves four channels to deliver two, and that pipeline is ~15% of a core. `CHANNELS: [1 5]` says the hardware allows two | Costs the speaker/headphone split. A product decision, not a performance one |
-| **`speex-fixed-1` instead of `trivial`** | `trivial` is the cheapest resampler and also the worst. Nobody chose this trade deliberately; it was inherited | Costs some of the 8-point conversion penalty back |
-| **The TWL6040 96000 Hz mode** | Two mixer writes, fully reversible. The machine is currently tuned for 44.1 kHz music and *against* 48 kHz games | Does not save CPU — 96000 is more output samples. It is a quality lever |
+| **The 2-channel PulseAudio sink** *(direct link only)* | Everything downstream of conversion moves four channels to deliver two, and that pipeline is ~15% of a core. `CHANNELS: [1 5]` says the hardware allows two | Costs the speaker/headphone split. A product decision, not a performance one |
+| **`speex-fixed-1` instead of `trivial`** *(direct link only)* | `trivial` is the cheapest resampler and also the worst. Nobody chose this trade deliberately; it was inherited | Costs some of the 8-point conversion penalty back |
+| **The TWL6040 96000 Hz mode** *(direct link only)* | Two mixer writes, fully reversible. The machine is currently tuned for 44.1 kHz music and *against* 48 kHz games | Does not save CPU — 96000 is more output samples. It is a quality lever |
 | **XLibre, for the AIGLX fix only** | If it has fixed Xorg 21.1.16's AIGLX DRI2 NULL dereference, it retires fix 4 and gives the machine back desktop GLX — which unblocks Wine's 3D path | Check the diff. Do **not** port the server on spec. No performance value |
 | **`nodiscard` + weekly `fstrim`** | Inline discard on an SD card can stall writes | One `fio` run to find out |
 | **Present from a worker thread in `libpvrDRI3WSEGL.so`** *(added 2026-10-18)* | The window system makes every swap wait for the SGX to finish the frame, so CPU and GPU never overlap. Its source is MIT and archived. Up to ~5 ms of SoH's 31.8 ms frame, if the CPU has next-frame work to overlap | From source, not measured. Up to one frame of extra latency. Testable per process, no system change. `improvements.md` §6 |
