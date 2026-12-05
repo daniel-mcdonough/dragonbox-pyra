@@ -75,6 +75,63 @@ floor of the measurement rig at the time (±13%), so this is justified on
 mechanism rather than by a measured delta. A rig that resolves 0.40% now exists
 (`profiling-guide.md`), so it could be confirmed properly if anyone cares to.
 
+### 1.3 What on the stock image uses NEON anyway
+
+The baseline in §1.1 decides what the *compiler* may emit. A library can still
+use NEON if its authors wrote NEON code and pick it at run time from the CPU's
+feature bits. The A15 reports `neon`, so those paths turn on without a rebuild.
+Everything else in the image is scalar.
+
+Measured 2026-12-05 on the release card (Debian 13 armhf): each library's
+`.text` disassembled as both Thumb and ARM, counting NEON-only mnemonics
+(`vld1`–`vld4`, `vst1`–`vst4`, `vmull`, `vqadd`, `vtbl`, `vzip` and similar)
+per KB of code. Decoding the wrong instruction set gives a noise floor of
+about 0.05/KB for Thumb and 0.6–2/KB for ARM.
+
+| library | NEON | per KB | what it covers |
+| --- | --- | ---: | --- |
+| pixman 0.44 | **yes**, hand-written ARM assembly | 17.6 (ARM) | X's software rendering: composite, fill, blit |
+| libjpeg-turbo | **yes** | 11.0 (Thumb) | JPEG decode and encode |
+| libavcodec 61 (ffmpeg) | **yes**, about 12 000 instructions | 1.5 (Thumb) | video and audio decode |
+| glibc | **yes**, a little | 0.13 (Thumb) | `memcpy`/`memset` variants chosen at run time |
+| OpenSSL 3 | **yes**, by its build attributes (ARM-mode assembly, inside the ARM noise) | 2.2 (ARM) | crypto: ssh, https |
+| liborc | at run time | — | generates NEON code on the fly for GStreamer and PulseAudio |
+| zlib, libpng, libm, libstdc++, Xorg, SDL2, speexdsp, libpulsecommon | no sign above noise | ≤ 0.2 (Thumb) | |
+
+Everything not in the "yes" rows is compiled C and C++ on the §1.1 baseline:
+games, emulators, Python, the desktop, most libraries. So is the
+`armsoc-omap5` X driver.
+
+**The kernel doesn't change this.** Kernel code is built without FP or NEON
+on every architecture. `5.6.19-m4-kbdled-sched` has `CONFIG_KERNEL_MODE_NEON=y`,
+which lets specific modules use NEON, but no NEON crypto or CRC module is
+enabled. The only user is the RAID XOR module (`XOR_BLOCKS=m`), which was not
+loaded on the card.
+
+**Built with the §2 flags so far:** Ship of Harkinian
+(`Shipwright-pyra`'s toolchain file), llama.cpp (`pc/pyra-llama-build.sh`,
+`docs/llama-cpp.md`), and the mupen64 test harness.
+
+**What that means for rebuilding.** The NEON that matters to the desktop
+(pixman, video, JPEG, `memcpy`, crypto) is already live. Rebuilding ordinary
+packages with these flags buys the hardware divider and A15 scheduling, a few
+percent at most. The big wins come from code that carries its own NEON behind
+`__ARM_NEON` and so compiled it out: llama.cpp got 3.4×, and the SoH audio
+mixer (§1.1) was the same story. Emulators and game engines are the likely
+candidates.
+
+To repeat the count for one library (on a PC, with LLVM installed):
+
+```sh
+llvm-objdump -d --triple=thumbv7-linux-gnueabihf --mattr=+neon,+vfp4 lib.so |
+  grep -c -E '\b(vld[1-4]|vst[1-4]|vmull|vqadd|vqsub|vshrn|vqmovn|vtbl|vzip|vuzp|vrhadd|vhadd|vpadd|vqdmulh|vmovl)\.'
+```
+
+Repeat with `--triple=armv7-linux-gnueabihf` for hand-written ARM-mode
+assembly, and divide by the size of `.text`. `readelf -A` alone is not
+enough: pixman and ffmpeg write their assembly so the library isn't tagged as
+needing NEON, and they report no `Tag_Advanced_SIMD_arch`.
+
 ---
 
 ## 2. The flags, one at a time
