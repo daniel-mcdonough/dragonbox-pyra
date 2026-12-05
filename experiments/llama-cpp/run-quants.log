@@ -1,0 +1,36 @@
+=== Q4_0
+soak 30s temp=73824 freq=1250000
+soak 60s temp=78084 freq=1250000
+soak 91s temp=80214 freq=1250000
+soak 121s temp=81066 freq=1250000
+soak 151s temp=79788 freq=1250000
+soak 181s temp=78936 freq=1000000
+| model                          |       size |     params | backend    | threads |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+| lfm2 1.2B Q4_0                 | 661.25 MiB |     1.17 B | CPU        |       1 |            pp64 |          1.49 ± 0.00 |
+| lfm2 1.2B Q4_0                 | 661.25 MiB |     1.17 B | CPU        |       1 |            tg32 |          0.57 ± 0.01 |
+| lfm2 1.2B Q4_0                 | 661.25 MiB |     1.17 B | CPU        |       2 |            pp64 |          2.41 ± 0.10 |
+| lfm2 1.2B Q4_0                 | 661.25 MiB |     1.17 B | CPU        |       2 |            tg32 |          1.03 ± 0.02 |
+
+build: unknown (0)
+during bench: temp avg 76.6 max 84.0 °C, min freq 1000000 kHz, 267 samples
+exit=0 after: ondemand active
+=== Q8_0
+soak 30s temp=76806 freq=1250000
+soak 60s temp=78084 freq=1000000
+soak 91s temp=83196 freq=1000000
+soak 121s temp=81492 freq=1250000
+soak 151s temp=82344 freq=1000000
+soak 181s temp=78084 freq=1000000
+| model                          |       size |     params | backend    | threads |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | ------: | --------------: | -------------------: |
+| lfm2 1.2B Q8_0                 |   1.16 GiB |     1.17 B | CPU        |       1 |            pp64 |          1.34 ± 0.00 |
+| lfm2 1.2B Q8_0                 |   1.16 GiB |     1.17 B | CPU        |       1 |            tg32 |          0.93 ± 0.00 |
+| lfm2 1.2B Q8_0                 |   1.16 GiB |     1.17 B | CPU        |       2 |            pp64 |          2.08 ± 0.00 |
+| lfm2 1.2B Q8_0                 |   1.16 GiB |     1.17 B | CPU        |       2 |            tg32 |          1.31 ± 0.00 |
+
+build: unknown (0)
+during bench: temp avg 78.1 max 83.6 °C, min freq 1000000 kHz, 242 samples
+exit=0 after: ondemand active
+
+[exited with code 0]

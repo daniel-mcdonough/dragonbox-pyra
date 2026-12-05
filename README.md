@@ -240,7 +240,7 @@ not instructions). The logs are listed separately at the end.
 | [docs/memory-optimization.md](docs/memory-optimization.md) | One memory pool shared by everything, and the readback cliff. |
 | [docs/rendering-guidelines.md](docs/rendering-guidelines.md) | The display pipeline, and how to adapt a desktop renderer to this part. |
 | [docs/compiler-flags.md](docs/compiler-flags.md) | What to build with, and what Debian's baseline silently costs you. |
-| [docs/llama-cpp.md](docs/llama-cpp.md) | llama.cpp on the Pyra: cross-building it with NEON, benchmarking after a thermal soak, and why a 1.2B model is CPU-bound at under 1 token/s. |
+| [docs/llama-cpp.md](docs/llama-cpp.md) | llama.cpp on the Pyra: cross-building it with NEON, benchmarking after a thermal soak, why a 1.2B model is CPU-bound, and why Q8_0 (1.3 token/s) beats the 4-bit quants. |
 | [docs/profiling-guide.md](docs/profiling-guide.md) | The four traps that produce confident wrong numbers, and how to avoid them. |
 | [docs/power-testing.md](docs/power-testing.md) | Measuring power on the battery gauge, what has been measured, and the pitfalls. |
 

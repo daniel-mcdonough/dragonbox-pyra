@@ -3,7 +3,9 @@
 Does llama.cpp run usefully on the Pyra's two Cortex-A15s, and what do compile
 flags buy? **NEON flags make it 3.4 times faster. Even so, a 1.2B model
 generates under one token per second, and the limit is the CPU, not memory
-bandwidth.** `docs/llama-cpp.md` has the how-to and what to try next.
+bandwidth.** Of the quant types, Q8_0 is fastest at generation (1.31 tok/s,
+1.5× Q4_K_M) despite being the largest file. `docs/llama-cpp.md` has the
+how-to and what to try next.
 
 Measured 2026-12-04 on the release card (`5.6.19-m4-kbdled-sched`,
 `pyra-undervolt` on, `pyra-thermal` running), over USB ethernet, mains power.
@@ -58,6 +60,35 @@ guard (checked every 5 s then, which is why it overshot; the committed
 `device/pyra-llama-bench.sh` checks every 2 s). So there is no 1.5 GHz figure,
 and on this fanless case there is not going to be a sustained one.
 
+## Quant types
+
+The same model as Q4_0 and Q8_0, tuned build, same arguments
+(`-t 1,2 -p 64 -n 32 -r 3`), soaked before each, same day:
+
+| quant | size | threads | prompt (t/s) | generation (t/s) | 1.25 / 1.0 GHz | `cpu_thermal` avg / max |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Q4_K_M | 694.76 MiB | 1 | 1.21 | 0.51 | 76 / 23% | 76.7 / 83.6 °C |
+| | | 2 | 2.01 | 0.88 | | |
+| Q4_0 | 661.25 MiB | 1 | 1.49 | 0.57 | 71 / 24% (5% at 1.5) | 76.6 / 84.0 °C |
+| | | 2 | **2.41** | 1.03 | | |
+| Q8_0 | 1.16 GiB | 1 | 1.34 | 0.93 | 61 / 39% | 78.1 / 83.6 °C |
+| | | 2 | 2.08 | **1.31** | | |
+
+Every ± was 0.00–0.02 except Q4_0 2-thread prompt (± 0.10).
+
+- **Q8_0 generates fastest**, 1.5× Q4_K_M, while reading 1.7× the bytes per
+  token, and on the lowest clock of the three. Its kernel is the cheapest to
+  run on 32-bit NEON, and that outweighs the extra bytes.
+- **Q8_0 is the first to feel memory.** 1.31 tok/s × 1.16 GiB is about
+  1.6 GB/s, half the measured NEON read rate, and a second thread adds only
+  1.4× (Q4_K_M and Q4_0 get 1.7–1.8×). A larger model in Q8_0 would hit the
+  bandwidth ceiling.
+- **Q4_0 is fastest at prompt processing** (2.41 tok/s), and beats Q4_K_M on
+  generation by 17% at nearly the same size.
+- The cost: Q8_0 needs 1.25 GB on disk and in the page cache against 0.7 GB.
+  The card has 3.9 GB, so it fits. Output quality between quants was not
+  compared.
+
 ## Bandwidth, for the arithmetic
 
 tinymembench at `a2cf6d7`, single thread, `performance` governor, started at
@@ -75,7 +106,9 @@ This corrected `docs/memory-optimization.md` §1, which had quoted a 1 MB
 
 ## Caveats
 
-- One model, one quant, one run of each configuration.
+- One model, one run of each configuration. The flag comparison is Q4_K_M
+  only; the quant comparison is the tuned build only.
+- The Q4_0 and Q8_0 runs used the committed `device/pyra-llama-bench.sh`.
 - The runs used an earlier draft of `device/pyra-llama-bench.sh`: same soak
   rule and logging, 5 s guard interval, and no governor restore on exit (done
   by hand afterwards).
@@ -94,3 +127,5 @@ This corrected `docs/memory-optimization.md` §1, which had quoted a 1 MB
 | `run-default.log` | the default run's soak and table, as printed |
 | `run-tuned-and-pinned.log` | the hot tinymembench excerpt, the tuned run, and the aborted pinned run (starts with the tail of the default run) |
 | `tinymembench-cool.txt` | full tinymembench output, cool start |
+| `bench-tuned-Q4_0.txt`, `bench-tuned-Q8_0.txt`, `temps-tuned-Q4_0.log`, `temps-tuned-Q8_0.log` | the quant runs, same formats |
+| `run-quants.log` | both quant runs' soaks and tables, as printed |
