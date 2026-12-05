@@ -309,9 +309,12 @@ effect, and not the first thing to try.
   while doing it. Reading past a bank's real size raises an asynchronous
   external abort that wedges the L4 ABE interconnect.
 - **`omapconf` reports every voltage rail as 0.000 V and the PMIC as
-  `ES UNKNOWN`** on this unit. Voltage readback is unavailable, which is what
-  makes the GPU rail question in `known-limitations.md` §2.5 unsafe rather than
-  merely unexplored.
+  `ES UNKNOWN`** on this unit. Use the regulator sysfs instead:
+  each `/sys/class/regulator/regulator.*/` has a `name` and a `microvolts`, and
+  `microvolts` reads the Palmas voltage register (`smps123` MPU, `smps45`
+  VDD_MM, `smps8` CORE). These are commanded voltages,
+  not measurements, but they confirm what the PMIC was told
+  (`known-limitations.md` §2.5).
 
 ---
 

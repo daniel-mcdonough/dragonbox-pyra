@@ -859,16 +859,21 @@ workload, and also the one most likely to turn out to be impossible. Before gett
 - Whether the device tree offers a higher GPU operating point at all. There is
   no `devfreq` node and no GPU OPP table visible under `/proc/device-tree`, so
   the DDK driver is probably setting a fixed rate.
+- The GPU frequency at OPP_OD for the OMAP5432. The TRM does not give it; the
+  Data Manual does.
 - Whether the TWL6035 PMIC can be commanded to the matching VDD_MM voltage.
-  `omapconf` reports every rail as 0.000 V and the PMIC as `ES UNKNOWN`, so
-  voltage readback is not currently available, which makes this materially
-  harder to do safely.
+  *Partly answered 2026-09-25 (quoted above) and 2026-11-30:* the regulator
+  sysfs reads the commanded voltage even though `omapconf` reads 0.000 V.
+  `smps45` is at 1.030 V, and this chip's OPP_OD fuse is 1031 mV, so OPP_OD
+  needs about 1.040 V, one 10 mV step up (`experiments/undervolt/README.md`).
+  That readback is the PMIC's register, not a measurement. Still to show: that
+  the step can be set and is read back before any clock change.
 - Whether the thermal budget survives it. The GPU already idles at 58°C.
 
 **Raising a clock without confirming the matching voltage is how silicon gets
-damaged.** Do not do the clock half of this on its own. If the voltage side
-cannot be verified, the correct outcome is to close this item, not to try it
-anyway.
+damaged.** Do not do the clock half of this on its own: set the voltage first,
+read it back, then change the clock. If the voltage step cannot be set and
+confirmed, the correct outcome is to close this item, not to try it anyway.
 
 Effort: unknown, potentially large. Risk: **high, and physical.** Treat as
 research, not as a change.

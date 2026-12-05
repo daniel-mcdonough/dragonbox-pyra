@@ -153,15 +153,32 @@ hardware prerequisite, and a stock unit does not meet it.
 Worth roughly a quarter of the GPU's throughput, and it is the highest-value
 unexplored item on the device — also the one most likely to be impossible.
 
-There is no `devfreq` node and no GPU OPP table under `/proc/device-tree`, so
-the DDK is probably setting a fixed rate. `omapconf` reports every rail at
-0.000 V and the PMIC as `ES UNKNOWN`, so **voltage readback is unavailable**,
-which makes this materially harder to do safely.
+There is no `devfreq` node and no GPU OPP table under `/proc/device-tree`.
+Nothing in Linux sets the GPU clock: it is 425.47 MHz, `DPLL_CORE` H14 left at
+÷5 by the bootloader (`improvements.md` item 5, `experiments/gpu-clock/`).
 
-**Raising a clock without confirming the matching voltage is how silicon gets
-damaged.** Do not do the clock half on its own. If the voltage side cannot be
-verified, the correct outcome is to close the item, not to try it anyway.
-Treat as research, not as a change.
+**The voltage side is known now (2026-09-25, 2026-11-30).** `omapconf` reads
+every rail as 0.000 V, but the regulator sysfs `microvolts` reads the PMIC's
+voltage register: `smps45` (VDD_MM, the GPU's rail) is commanded to **1.030 V**.
+That is a commanded value, not a measurement; no rail monitor exists. This
+chip's AVS fuses give VDD_MM **1027 mV at OPP_NOM** and **1031 mV at OPP_OD**
+(`experiments/undervolt/README.md`, "The chip's own fused voltages"). U-Boot
+applies the NOM fuse rounded up to the 10 mV grid, and Linux leaves the rail
+alone. So OPP_OD would need about 1.040 V, one 10 mV step up.
+
+What is still open:
+
+- **The GPU frequency at OPP_OD for this part.** The TRM does not give it; the
+  OMAP5432 Data Manual does. Until it is read from there, the "quarter of the
+  throughput" is an estimate.
+- **Raising VDD_MM before the clock, and confirming it in `microvolts`.** VDD_MM
+  also feeds the IVA and DSP, and nothing in Linux manages it today.
+- **Heat.** The GPU already idles at 58 °C, and a higher voltage and clock both
+  add to it.
+
+**Raising a clock without the matching voltage is how silicon gets damaged.**
+Never do the clock half on its own: set the voltage first, read it back, then
+change the clock. Treat as research, not as a change.
 
 ### 2.6 The i2c interrupt floor
 

@@ -85,7 +85,7 @@ Ranked by what to do next, not by size. Full evidence in `improvements.md`.
 | # | Item | Why | Cost |
 | --- | --- | --- | --- |
 | 1 | **Fix the modeset hang** | Not a performance item and it still comes first. A wedged display spins a core at 100% in a fanless case until reboot. Candidate fix written, cannot be confirmed until it next fails to happen | Unknown; waiting |
-| 2 | **Finish the AESS audio DSP path** | The largest confirmed non-game consumer on the machine. Audio costs 18.4% of all busy CPU during a game; removing it entirely was worth +4.1% mean frame rate and +11% on the tail. The DSP takes 44.1 and 48 kHz natively and the 4-channel remap goes away for free | In progress |
+| 2 | ~~**Finish the AESS audio DSP path**~~ **Done: audio plays through the DSP on every `-m4` kernel** (`audio.md`, "The AESS path") | The 18.4% of busy CPU and the +4.1% / +11% from removing audio were measured before the DSP path existed. On it, the DSP's own work is 1.2% of a core; what is left is PulseAudio's `speex-float-1` resample of non-48 kHz streams (~4.6% of a core for a 40 s clip). SoH's in-game cost on the DSP path has not been re-measured | Done; re-measure SoH |
 | 3 | **Build `CONFIG_CPU_FREQ_GOV_SCHEDUTIL`** | One symbol. Attacks the 18% gap that `ondemand` tuning could not close, by the right mechanism — scheduler utilization rather than a sampled 20 ms window. The sweep to measure it already exists | One build, one evening |
 | 4 | **Build `CONFIG_TRANSPARENT_HUGEPAGE`** | One symbol, and the only item that attacks the *unattributed* cost — 2 MB of TLB reach against working sets far larger. Test with `always`, accept `madvise` will measure zero, and **judge on frame consistency, not a mean** | One build, one evening |
 
@@ -124,11 +124,14 @@ Ranked by what to do next, not by size. Full evidence in `improvements.md`.
 ### Research, not a change
 
 **The GPU rail above NOM.** Worth roughly a quarter of the GPU's throughput and
-the highest-value unexplored item on the device. Also the one most likely to be
-impossible: no `devfreq` node, no GPU OPP table, voltage readback unavailable.
+the highest-value unexplored item on the device. No `devfreq` node and no GPU
+OPP table, but the voltage side is no longer blind: the regulator sysfs reads
+`smps45` (VDD_MM) at 1.030 V commanded, and this chip's fuses put OPP_OD at
+1031 mV, one 10 mV step up (`known-limitations.md` §2.5). Next is the OPP_OD
+GPU frequency from the OMAP5432 Data Manual, which is reading, not risk.
 **Raising a clock without confirming the matching voltage is how silicon gets
-damaged.** If the voltage side cannot be verified, the correct outcome is to
-close the item.
+damaged.** Voltage first, read back, then clock. If the step cannot be set and
+confirmed, close the item.
 
 ---
 
