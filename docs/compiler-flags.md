@@ -129,7 +129,10 @@ with 42% of its samples on NEON instructions. AV1 goes from there to
 bookworm's `libdav1d6`, with 40% on NEON. Trixie's `libdav1d7` 1.5.1 carries
 the same ARM-mode NEON assembly: about 25% of its `.text` is NEON words, the
 same as bookworm's, and Debian's armhf build log assembles all 17
-`src/arm/32/*.S` files. It has not been profiled.
+`src/arm/32/*.S` files. The same tests on the release card (Debian 13,
+`libavcodec61`, `libdav1d7`) match bookworm. libxul is 46% of all samples
+with 24% of those on NEON for VP9, and 44% with 22% for AV1. libavcodec has
+39% of its samples on NEON for VP9, and libdav1d has 42% for AV1.
 
 **Counting NEON in a stripped library can mislead.** GNU objdump chooses ARM
 or Thumb from the nearest exported symbol. In a Thumb-built library, the
