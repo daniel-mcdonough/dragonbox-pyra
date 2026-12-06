@@ -36,7 +36,8 @@ in mainline: omap_iommu_domain still declares spinlock_t lock, omap_iommu
 still declares spinlock_t iommu_lock, and iommu_enable() still calls
 pm_runtime_get_sync() between them.  The sleep is not: upstream commit
 "soc: ti: omap-prm: use atomic iopoll instead of sleeping one" (v5.8)
-made both polls in omap_reset_deassert() atomic, so mainline no longer
+made the one poll omap_reset_deassert() had atomic (the second poll it
+has in mainline came later and is atomic too), so mainline no longer
 reaches the usleep_range above.  Backporting that would be the other
 way to fix this on 5.6; jedi23's Pyra M4 kernel
 (https://github.com/micha2358/Pyra-Kernel) does that, and comparing

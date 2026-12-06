@@ -84,8 +84,8 @@ Two cautions about that table.
 **The clock figures are the subsystem gate clocks off `dpll_core`, not
 core rates.** They are what `/sys/kernel/debug/clk/clk_summary` reports for
 the clkctrl gates. **The M4s run at half the IPU figure: 212.8 MHz, measured
-on 2026-10-18** — 425.472 / 2 is 212.736, and TI's published figure is about
-half the gate clock too. The measurement is the demo firmware's (`make demo`,
+on 2026-10-18** — 425.472 / 2 is 212.736, and the TRM agrees: the Cortex-M4
+cores run on IPU_GCLK divided by 2 by an internal divider (SWPU249AG §7.2.1). The measurement is the demo firmware's (`make demo`,
 `device/pyra-m4-demo.sh`): each core counts its own clock in SysTick, extended
 to 32 bits in software, and Linux times the count against its own clock over
 15 one-second samples. Both cores read 212.8 MHz, the per-second readings stay
@@ -166,7 +166,9 @@ Nothing in the tree ever supplies that:
     include/linux/platform_data/remoteproc-omap.h:16: * struct omap_rproc_pdata
     include/linux/platform_data/remoteproc-omap.h:27:struct omap_rproc_pdata {
 
-Two hits, both in the header that declares it. `arch/arm/mach-omap2/` contains
+Outside the driver's own uses of the struct (four more lines that the command
+also prints, left out above), the only hits are in the header that declares
+it. `arch/arm/mach-omap2/` contains
 no reference to remoteproc whatsoever, and OMAP5 is device-tree only, so no
 board file exists that could register the platform device. **Turning
 `CONFIG_OMAP_REMOTEPROC` on in this kernel compiles code that can never probe.**
@@ -191,8 +193,9 @@ the backport target: a settled file, not a moving one.
 
 ## The kernel work: done, and it is small
 
-**The work is three one-line fixes, two device tree nodes, a board stanza and
-seven config symbols. It builds.** The patch *files* come to 1633 lines, but
+**The work is three one-line fixes, two device tree nodes, a board stanza,
+seven config symbols and, once the IPU was started, a lock conversion (`0012`,
+below). It builds.** The patch *files* come to 1846 lines (2026-12-06), but
 1484 of those are `0009` carrying upstream's driver in whole, because there is
 nothing in the shipped stub to edit toward. The part that had to be reasoned
 about is small enough to quote in full, and is quoted in full below.
@@ -240,6 +243,7 @@ next boot: unloading it has never been tried on this hardware. Checked on
 | `0009-remoteproc-omap-backport-the-device-tree-driver.patch` | replaces the 235-line stub with v5.9's driver, plus three compat fixes |
 | `0010-arm-dts-omap5-add-the-ipu-and-dsp-nodes.patch` | the two SoC-level nodes, verbatim from v5.9 |
 | `0011-arm-dts-pyra-enable-the-ipu-and-dsp.patch` | carveouts and enablement for this board |
+| `0012-iommu-omap-do-not-sleep-while-holding-the-iommu-spinlocks.patch` | added after the first start; see "What it found" |
 
 ### Why the backport is this cheap
 
@@ -509,8 +513,10 @@ locks are still spinlocks and `iommu_enable()` still calls
 `pm_runtime_get_sync()` between them. The sleep is not. It is the
 `usleep_range` inside `readl_relaxed_poll_timeout()` in
 `omap_reset_deassert()`, and upstream commit "soc: ti: omap-prm: use atomic
-iopoll instead of sleeping one" (first in v5.8) turned both of that function's
-polls into `readl_relaxed_poll_timeout_atomic()`. Its message describes this
+iopoll instead of sleeping one" (first in v5.8) turned that poll, the only one
+the function had then, into `readl_relaxed_poll_timeout_atomic()`. (Corrected
+2026-12-06: this said "both polls"; the second poll in mainline's version came
+later, already atomic.) Its message describes this
 same splat under `CONFIG_PREEMPT`. Mainline's `drivers/pmdomain/ti/omap_prm.c`
 still has both polls atomic, checked 2026-10-27. So the trace above cannot
 happen on mainline as written. What is left upstream is latent: the IOMMU
@@ -1030,15 +1036,16 @@ those tables were written for. That is an ordinary unpleasant porting job
 rather than a research problem — but it is still a job, and none of it has been
 built, let alone run.
 
-**What the M4s cannot do for this project.** Two cores somewhere between 200
-and 425 MHz, behind an IOMMU, with 64 KB of fast local RAM and everything else
+**What the M4s cannot do for this project.** Two cores at 212.8 MHz with no
+FPU, behind an IOMMU, with 64 KB of fast local RAM and everything else
 across a cached carveout, will not help box86, gl4es, X rendering, or any game.
 They are not general-purpose compute you can throw work at. Nothing in
 `improvements.md` gets faster because of them.
 
 **What they might plausibly do.** One thing, and it needs measurement first:
 
-- **Video decode.** Option 1's firmware already exists and does exactly this.
+- **Video decode.** Option 1b's firmware (MobiAqua's IPUMM) already exists and
+  does exactly this, though nobody is known to have booted it on OMAP5.
   This is the one path where the work is mostly already written.
 
 There used to be a second entry here — low-power background offload, to let the
@@ -1143,8 +1150,9 @@ are neither:
   boot" above. Both processors enumerate and sit `offline`.
 - ~~**There is no firmware, so nothing has been run on the M4s.**~~ **Both
   cores ran code on 2026-09-20**; see "Running code on them" above. What is
-  still untested is everything a *useful* firmware needs: the mailbox, rpmsg,
-  MessageQ, and anything at all on the DSP.
+  still untested is everything a *useful* firmware needs: the mailbox, rpmsg
+  and MessageQ. The DSP has run only the 2026-12-04 probe (see "What the
+  hardware is").
 - ~~**A misprogrammed IOMMU on this SoC can wedge the L3 interconnect.**~~ The
   IOMMU has now been programmed from a resource table and used, with no fault
   and no L3 error. The warning still stands for firmware that reaches outside
@@ -1157,7 +1165,9 @@ are neither:
 - **Whether the v5.8 omap-prm backport alone would do instead of `0012`** has
   not been tried. It is the upstream fix, but other sleepers under
   `sysc_runtime_resume()` were never ruled out.
-- **The clock rates are gate clocks**, not confirmed core rates. See above.
+- ~~**The clock rates are gate clocks**, not confirmed core rates.~~ The M4s
+  were measured at 212.8 MHz on 2026-10-18, half the IPU gate clock, as
+  SWPU249AG §7.2.1 says. The DSP's rate is still unmeasured.
 - **`git.ti.com` still does not respond from here**, so nothing was checked
   against it directly. That gap is now mostly closed a different way: the
   repositories are cloned locally and option 1 is

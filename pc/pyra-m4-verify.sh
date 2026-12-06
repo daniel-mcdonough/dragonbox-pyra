@@ -43,9 +43,10 @@ BUILD_DIR=${PYRA_BUILD_DIR:-$(cd "$SELF_DIR/../.." && pwd)/dragonbox-pyra-build}
 SRC=$BUILD_DIR/kernel/src-m4
 DTB_NAME=omap5-letux-cortex15-v5.3+pyra-v5.3.dtb
 
-# The TI clones, if they are present. Checked rather than assumed, because
-# the carveout assertion is only meaningful when the table is readable.
-TI=${PYRA_M4_TI_DIR:-$HOME/git/dragonbox-pyra-m4-work}
+# The TI clones, if they are present: dragonbox-pyra-m4-work beside this
+# repository by default. Checked rather than assumed, because the carveout
+# assertion is only meaningful when the table is readable.
+TI=${PYRA_M4_TI_DIR:-$(cd "$SELF_DIR/../.." && pwd)/dragonbox-pyra-m4-work}
 
 PATCHES_ONLY=0
 case "${1:-}" in

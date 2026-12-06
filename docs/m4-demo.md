@@ -22,16 +22,16 @@ and the device scripts (`device/pyra-m4-*.sh`).
 M4 work: the shipped `5.6.19-m4-kbdled` and the M4-only `5.6.19-m4demo`. On
 each, `pyra-m4-demo.sh` gave 13 ok, 0 failed, with **both cores measured at
 212.8 to 212.9 MHz**. On `5.6.19-m4demo`, `pyra-m4-check.sh` also gave 13 ok
-and `pyra-m4-run.sh` 11 ok, both with 0 failed. The logs are in
-`experiments/m4-ipu/results/`. **One unit so far.** Results from another unit
+and `pyra-m4-run.sh` 11 ok, both with 0 failed. The `pyra-m4-demo.sh` logs are
+in `experiments/m4-ipu/results/`; the other two runs were not kept. **One unit so far.** Results from another unit
 are the most useful thing you can add (see "If you post results").
 
 ---
 
 ## What you will see
 
-`sudo ./pyra-m4-demo.sh` goes through four steps. From the 2026-10-18 run,
-trimmed. The two `fpu=` lines were added to the firmware on 2026-12-04 and
+`sudo ./pyra-m4-demo.sh` goes through four steps. From the 2026-10-18 run
+(with `--seconds 15`), trimmed. The two `fpu=` lines were added to the firmware on 2026-12-04 and
 come from that day's run:
 
     | pyra-m4-hello: running on the OMAP5432 IPU (2 x Cortex-M4)
@@ -77,8 +77,9 @@ Why this is evidence rather than a script printing numbers:
 - **They keep running.** The counters advance between samples. A core that
   wrote one line and crashed would show a frozen number.
 - **The clock speed is measured, not looked up.** Linux's clock tree reports a
-  425.472 MHz gate clock for the IPU. The cores measure 212.8 MHz, exactly half,
-  which is also TI's documented figure. The script checks that two independent
+  425.472 MHz gate clock for the IPU. The cores measure 212.8 MHz, half of it,
+  which is what TI's manual says (the M4s run on the IPU clock divided by 2,
+  SWPU249AG §7.2.1). The script checks that two independent
   estimates agree within 2% before it reports a number.
 
 ---
@@ -163,7 +164,8 @@ From the top of this repository:
         pyra@<address>:pyra-m4/
 
 `pyra-m4-demo.xem4` is the one with the clock measurement. `omap5-ipu-fw.xem4`
-is the plain heartbeat, for the strict test. Each is about a kilobyte, built
+is the plain heartbeat, for the strict test. They load about 1.9 KB and
+0.9 KB into the M4s' memory, built
 from a few hundred lines of C and assembly with no TI toolchain.
 
 ### Route B only: boot the M4 kernel once
@@ -224,7 +226,7 @@ Route A leaves nothing behind but `~/pyra-m4`. For route B, also:
 | `clock-src=none` | Neither the DWT cycle counter nor SysTick worked on your M4s. The heartbeat is still the proof they run, and the clock is simply not measured. Please post the `clock-src` line. |
 | `clock-src=dwt` | Your M4s have a DWT cycle counter, unlike the unit this was developed on. Please post it. |
 | `the count stood still` or `disagree by more than 2%` | The clock reading was not trustworthy, so no figure is reported. Run again with `--seconds 30`. If it persists, post the log. |
-| `BUG: scheduling while atomic` | The kernel is missing `0012`. Both kernels built here have it, so you are on a different one. |
+| `BUG: scheduling while atomic` | The kernel is missing `0012`. Every M4 kernel built here has it, so you are on a different one. |
 | `/lib/firmware/omap5-ipu-fw.xem4 already exists` | Left behind by something else. `sudo ./pyra-m4-run.sh --stop` removes it. |
 
 ---
