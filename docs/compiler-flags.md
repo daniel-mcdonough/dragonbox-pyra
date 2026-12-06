@@ -111,24 +111,35 @@ loaded on the card.
 **Pyrafox (Firefox 160.0.1 DBP) uses NEON where it counts.** It is built for
 the §1.1 baseline (`readelf -A`: VFPv3-D16, no SIMD tag) and is mostly ARM
 mode, with run-time NEON paths. Measured 2026-12-06 on the stock bookworm
-card (Debian 12) with `perf record -a`, about 20 s per test. Each sample's
-instruction was decoded in ARM or Thumb mode, whichever the surrounding code
-fit:
+card (Debian 12) with `perf record -a`, about 20 s per test. Each sample was
+classified from the raw instruction bytes. ARM or Thumb mode was judged from
+the surrounding words, because objdump guesses wrong here (see below):
 
 | test | libxul share of all samples | of those, on a NEON instruction |
 | --- | ---: | ---: |
-| VP9 video, 480p | 43% | 25% |
-| AV1 video, 480p | 43% | 20% |
+| VP9 video, 480p | 43% | 23% |
+| AV1 video, 480p | 43% | 19% |
 | page of large JPEGs | 32% | 3% |
 
 During video, nearly all of the NEON time is one routine in the WebRender
 software compositor (`SwComposite` and `Renderer` threads), which looks like
 YUV→RGB conversion. Decoding does not use Pyrafox's bundled codecs. It goes
-through the system ffmpeg instead. VP9 runs in bookworm's `libavcodec59`, with
-42% of its samples on NEON. AV1 goes from there to bookworm's `libdav1d6`
-1.0.0, which is built without dav1d's NEON assembly (a handful of NEON
-instructions in the whole library), so AV1 decodes in plain C. Trixie's
-libdav1d was not checked.
+through the system ffmpeg instead. VP9 runs in bookworm's `libavcodec59`,
+with 42% of its samples on NEON instructions. AV1 goes from there to
+bookworm's `libdav1d6`, with 40% on NEON. Trixie's `libdav1d7` 1.5.1 carries
+the same ARM-mode NEON assembly: about 25% of its `.text` is NEON words, the
+same as bookworm's, and Debian's armhf build log assembles all 17
+`src/arm/32/*.S` files. It has not been profiled.
+
+**Counting NEON in a stripped library can mislead.** GNU objdump chooses ARM
+or Thumb from the nearest exported symbol. In a Thumb-built library, the
+hidden ARM-mode assembly behind it therefore gets decoded as Thumb, and its
+NEON disappears from the count: about 200 NEON instructions instead of about
+12 000 for dav1d. llvm-objdump with `--triple=armv7` also undercounted
+trixie's dav1d. A count near zero is not proof of no NEON. Check the raw
+bytes: in ARM mode, NEON instructions are 32-bit words whose top byte is
+`0xF2`, `0xF3`, or `0xF4` (loads and stores). Compiled Thumb code has 1–3% of
+such words, while hand-written NEON assembly reaches about 25% of `.text`.
 
 **Built with the §2 flags so far:** Ship of Harkinian
 (`Shipwright-pyra`'s toolchain file), llama.cpp (`pc/pyra-llama-build.sh`,
