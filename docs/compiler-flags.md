@@ -108,6 +108,28 @@ which lets specific modules use NEON, but no NEON crypto or CRC module is
 enabled. The only user is the RAID XOR module (`XOR_BLOCKS=m`), which was not
 loaded on the card.
 
+**Pyrafox (Firefox 160.0.1 DBP) uses NEON where it counts.** It is built for
+the §1.1 baseline (`readelf -A`: VFPv3-D16, no SIMD tag) and is mostly ARM
+mode, with run-time NEON paths. Measured 2026-12-06 on the stock bookworm
+card (Debian 12) with `perf record -a`, about 20 s per test. Each sample's
+instruction was decoded in ARM or Thumb mode, whichever the surrounding code
+fit:
+
+| test | libxul share of all samples | of those, on a NEON instruction |
+| --- | ---: | ---: |
+| VP9 video, 480p | 43% | 25% |
+| AV1 video, 480p | 43% | 20% |
+| page of large JPEGs | 32% | 3% |
+
+During video, nearly all of the NEON time is one routine in the WebRender
+software compositor (`SwComposite` and `Renderer` threads), which looks like
+YUV→RGB conversion. Decoding does not use Pyrafox's bundled codecs. It goes
+through the system ffmpeg instead. VP9 runs in bookworm's `libavcodec59`, with
+42% of its samples on NEON. AV1 goes from there to bookworm's `libdav1d6`
+1.0.0, which is built without dav1d's NEON assembly (a handful of NEON
+instructions in the whole library), so AV1 decodes in plain C. Trixie's
+libdav1d was not checked.
+
 **Built with the §2 flags so far:** Ship of Harkinian
 (`Shipwright-pyra`'s toolchain file), llama.cpp (`pc/pyra-llama-build.sh`,
 `docs/llama-cpp.md`), and the mupen64 test harness.
