@@ -220,6 +220,49 @@ Falkon then opens and renders pages. It logs `neither GLX nor EGL are enabled`
 a few times, and the message is harmless. A Qt6 program on the SGX would need a
 GLES build of Qt6, which Debian doesn't ship for armhf.
 
+## Two more blob traps: a bundled `libGLESv2.so`, and core GL by `eglGetProcAddress`
+
+Found 2026-12-12 while getting Chromium 156's ANGLE (`--use-gl=angle
+--use-angle=gles-egl`) onto the SGX. Both apply to any program that brings its
+own GL libraries or loads EGL at runtime.
+
+**The blob loads its GLES2 by the bare name `libGLESv2.so`.** `libIMGegl.so.1`
+dlopens it when the first ES2 context is created. If a library with the SONAME
+`libGLESv2.so` is already in the process, the dynamic loader hands that one
+back. Chromium ships ANGLE as `/usr/lib/chromium/libGLESv2.so`, and its
+`$ORIGIN` RPATH would find that file anyway. The blob then fails with
+
+    PVR:(Error): LoadOGLES2AndGetFunctions: Couldn't get address of glGetString [0, ]
+
+and every `eglCreateContext` returns `EGL_NO_CONTEXT` with `EGL_NOT_INITIALIZED`,
+even though `eglInitialize` succeeded. A test program that creates a working
+ES2 context fails exactly this way when run with
+`LD_PRELOAD=/usr/lib/chromium/libGLESv2.so`. The name isn't a setting. It
+shares storage with the tail of the error string, so a private copy of
+`libIMGegl.so.1` can be byte-patched to load `libPVRES2.so` instead, with a
+symlink of that name to the blob's `libGLESv2.so.1`. Put both in a directory on
+`LD_LIBRARY_PATH`. With that copy, the context is created.
+
+**`eglGetProcAddress` returns extension functions only.** It's EGL 1.4, and
+the spec allows that: `glGenVertexArraysOES` resolves, `glGetString`,
+`glClear` and the rest of core GLES2 return NULL. The blob's `libEGL.so.1`
+doesn't depend on its `libGLESv2`, so `dlsym` on the EGL handle finds nothing
+either. A loader that gets core functions that way, as ANGLE's EGL backend
+does, calls a null pointer during display setup. A copy of `libEGL.so.1` with
+`patchelf --add-needed libGLESv2.so.1` makes `dlsym(libEGL handle,
+"glGetString")` resolve.
+
+With both copies, ANGLE initializes on the SGX. Chromium then stops on its own
+rule, not the driver's:
+
+    ERROR:ui/gl/gl_context_egl.cc:138] GLES3 is unsupported and ES version fallback is disabled
+
+Its GPU process requires a GLES 3 context, the SGX 544 has GLES 2.0, and no
+command-line switch in the 156 binary turns that fallback on. So Chromium and
+QtWebEngine can't use this GPU, and the two patched copies are worth keeping
+only for some other program that hits the same traps. Neither is installed on
+the image.
+
 ## Status
 
 This is a helper, not one of the numbered fixes: `pc/pyra-trixie-prep.sh` does not

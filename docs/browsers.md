@@ -126,6 +126,14 @@ pink boxes, and the page lays out in one column. Scripted sites will not work.
   same result: `--disable-gpu`; `--disable-gpu --disable-gpu-compositing
   --disable-software-rasterizer`; `--use-gl=angle --use-angle=swiftshader`;
   `--use-gl=egl`. It also needs half a minute to show that black window.
+  The GPU can't be had at all: with ANGLE pointed at the SGX's EGL and two
+  driver traps worked around, Chromium 156 still refuses the context because
+  the SGX has no GLES 3 (2026-12-12; `qt-gles.md`, "Two more blob traps").
+- **Falkon** 25.04 (Qt6 WebEngine) crashes at start, because trixie's Qt6
+  asks EGL for desktop GL. It runs, and renders pages, with Qt's GL turned
+  off: `QT_XCB_GL_INTEGRATION=none QT_QUICK_BACKEND=software
+  QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu falkon` (2026-12-12; `qt-gles.md`,
+  "Qt6 is the desktop GL build"). Its speed and memory weren't measured.
 - **Dillo** 3.0.5 fetches the page (its status bar counts the bytes) but draws
   nothing visible of current Wikipedia. It is only useful for plain HTML.
 
