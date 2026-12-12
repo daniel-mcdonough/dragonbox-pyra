@@ -190,6 +190,36 @@ Two things cost time when reproducing this:
 - The Qt Quick runtime is not in the base image. `qmlscene`,
   `qml-module-qtquick2` and `qml-module-qtquick-window2` are enough to test.
 
+## Qt6 is the desktop GL build, and the blob cannot serve it
+
+Checked 2026-12-12 on the r5 card with Falkon 25.04.1-1 on Qt 6.8.2 from the
+trixie archive. The Qt5 situation above does not carry over. Trixie's armhf
+`libQt6Gui.so.6` links `libOpenGL.so.0` and `libGLX.so.0`, not
+`libGLESv2.so.2`. Through its EGL integration it asks the blob for a desktop GL
+context, and the blob has only GLES:
+
+    Cannot find EGLConfig, returning null config
+    QEGLPlatformContext: Failed to create context: 3005
+    QRhiGles2: Failed to create context
+    WebEngineContext is used before QtWebEngineQuick::initialize() or OpenGL context creation failed.
+    Segmentation fault
+
+`gl4es` doesn't help, with or without `QT_XCB_GL_INTEGRATION=xcb_glx`. Qt6 uses
+glvnd's `libGLX`/`libOpenGL`, gl4es ships only `libGL.so.1`, and the X server
+has no GLX (fix 4). `pyra-gles` doesn't help either, because Qt6 never loads
+`libGLESv2.so.2`. `QT_QUICK_BACKEND=software` and
+`QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu` alone still crash, because the
+context attempt comes first.
+
+What works is turning Qt's GL off. Then WebEngine and Qt Quick draw in software:
+
+    QT_XCB_GL_INTEGRATION=none QT_QUICK_BACKEND=software \
+      QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu falkon
+
+Falkon then opens and renders pages. It logs `neither GLX nor EGL are enabled`
+a few times, and the message is harmless. A Qt6 program on the SGX would need a
+GLES build of Qt6, which Debian doesn't ship for armhf.
+
 ## Status
 
 This is a helper, not one of the numbered fixes: `pc/pyra-trixie-prep.sh` does not
