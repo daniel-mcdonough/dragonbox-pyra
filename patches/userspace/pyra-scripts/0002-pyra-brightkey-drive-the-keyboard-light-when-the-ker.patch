@@ -1,0 +1,116 @@
+From e25fd87efee7a6b6906a8d159c47012718a591f3 Mon Sep 17 00:00:00 2001
+From: Daniel McDonough <90170351+daniel-mcdonough@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 17:12:48 -0500
+Subject: [PATCH pyra-scripts 2/2] pyra-brightkey: drive the keyboard light
+ when the kernel makes it an LED
+
+pyra-brightkey.sh only knows /sys/class/backlight/keyboard-backlight.
+A device tree that declares the keyboard light as a pwm-leds device,
+pyra::kbd_backlight (the name UPower and systemd look for, and the change
+proposed for the Pyra's DT so that MATE's backlight helper stops taking the
+keyboard light for the screen), has no such directory. Then Fn+brightness
+and Fn+Shift+brightness, which funkeymonkey-pyrainput runs as
+"pyra-brightkey.sh key up|down", do nothing.
+
+When the backlight directory is missing, use the first
+/sys/class/leds/*::kbd_backlight. An LED has no actual_brightness, so read
+brightness. The LED is linear from 0 to max_brightness (100), where the
+backlight had nine levels, so a bare up or down moves one of nine steps:
+0 1 2 5 10 20 40 60 100 percent, the backlight's brightness-levels table.
+A value between two steps (one the applet or UPower set) counts as the
+nearest. "up N", "down N", "set" and "toggle" work as before, on the
+LED's 0-100 scale.
+
+Nothing changes on a kernel that has the backlight device, or for screen.
+
+Tested on a Pyra (V5.x, 4 GB) with the LED device tree (5.6.19 plus the DT
+change): ten presses down reach 0, nine presses up go 1 2 5 10 20 40 60 100
+100; from 33, up gives 60 and down 20; "up 7" adds 7; toggle off and back
+restores the value; "screen down" still lowers the screen backlight by one.
+---
+ scripts/pyra-brightkey.sh | 42 ++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 39 insertions(+), 3 deletions(-)
+
+diff --git a/scripts/pyra-brightkey.sh b/scripts/pyra-brightkey.sh
+index d58784e..6c58438 100755
+--- a/scripts/pyra-brightkey.sh
++++ b/scripts/pyra-brightkey.sh
+@@ -1,5 +1,7 @@
+ #!/bin/sh
+ 
++LED=
++
+ help() {
+ 	cat <<ENDHELP
+ $0 {screen|keyboard} {up|down|set|toggle} [value]
+@@ -14,16 +16,46 @@ screen|[sS][Cc][rR]*)
+ keyboard|[kK][eE][yY]*)
+ 	FTOG="/var/lib/pyra/keyboard-toggle-value"
+ 	FPAT="/sys/class/backlight/keyboard-backlight"
+-	minbright=0;;
++	minbright=0
++	# A kernel that declares the keyboard light as an LED (pyra::kbd_backlight,
++	# the name UPower and systemd look for) has no backlight device for it.
++	if [ ! -d "$FPAT" ]; then
++		for d in /sys/class/leds/*::kbd_backlight; do
++			[ -d "$d" ] && { FPAT=$d; LED=1; break; }
++		done
++	fi;;
+ *)	help "$0"
+ 	exit 1;;
+ esac
+ FCUR="$FPAT/actual_brightness"
++[ "$LED" ] && FCUR="$FPAT/brightness"
+ FMAX="$FPAT/max_brightness"
+ FSET="$FPAT/brightness"
+ curbright="$(cat "$FCUR")"
+ maxbright="$(cat "$FMAX")"
+ newbright=$curbright
++
++# The LED is linear from 0 to max_brightness (100), where the backlight had
++# nine levels. One key press moves one of these nine steps, the backlight's
++# brightness-levels table in percent of full duty; a value between two steps
++# (set by the applet or UPower) counts as the nearest one.
++ledstep() {
++	steps= n=0 at=0 best=
++	for p in 0 1 2 5 10 20 40 60 100; do
++		v=$(( (p * maxbright + 50) / 100 ))
++		steps="$steps $v"
++		d=$(( v > curbright ? v - curbright : curbright - v ))
++		if [ -z "$best" ] || [ $d -lt $best ]; then best=$d at=$n; fi
++		n=$((n + 1))
++	done
++	at=$((at + $1))
++	[ $at -lt 0 ] && at=0
++	[ $at -gt $((n - 1)) ] && at=$((n - 1))
++	set -- $steps
++	shift $at
++	newbright=$1
++}
++
+ case "$2" in
+ set|[sS][eE][tT])
+ 	if [ ! $3 ]; then
+@@ -35,13 +67,17 @@ set|[sS][eE][tT])
+ 		exit 0
+ 	fi;;
+ up|[uU][pP])
+-	if [ ! $3 ]; then
++	if [ ! $3 ] && [ "$LED" ]; then
++		ledstep 1
++	elif [ ! $3 ]; then
+ 		newbright=$(($curbright+1))
+ 	else
+ 		newbright=$(($curbright+$3))
+ 	fi;;
+ down|[dD][oO][wW][nN])
+-	if [ ! $3 ]; then
++	if [ ! $3 ] && [ "$LED" ]; then
++		ledstep -1
++	elif [ ! $3 ]; then
+ 		newbright=$(($curbright-1))
+ 	else
+ 		newbright=$(($curbright-$3))
+-- 
+2.56.1
+

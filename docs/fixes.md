@@ -38,7 +38,7 @@ them out.
 | 12 | package fix | `pyra-hacks`: read the wheel through its measured taper | as fix 6 | `pyra-hacks-volumed-taper.md` |
 | 13 | workaround | the DDK has no glvnd vendor; `pyra-gles` puts the blob in front per program | the DDK ships a glvnd vendor | `pyra-ddk-no-glvnd-vendor.md` |
 | 14 | stock-kernel rescue | `patches/0048`-`0049`, and firmware fallback off in the shipped kernel's config | the card no longer keeps the stock kernel, or it takes the backport | `kernel-fsnotify-delete-before-d-delete.md` |
-| 15 | workaround | `funkeymonkey-pyrainput` reads its config before setting defaults; the patch is in `patches/userspace/` | funkeymonkey takes the patch | `pyra-funkeymonkey-pyrainput-brightness-order.md`, `pyra-funkeymonkey-early-signals.md` |
+| 15 | workaround | `funkeymonkey-pyrainput` reads its config before setting defaults; the patch is in `patches/userspace/`. Simpler: `pyra-scripts`' `pyra-brightkey.sh` learns the LED (`patches/userspace/pyra-scripts/0002`) | funkeymonkey takes the patch, or `pyra-scripts` takes 0002 | `pyra-funkeymonkey-pyrainput-brightness-order.md`, `pyra-funkeymonkey-early-signals.md` |
 | 16 | setting | — (a measured governor setting) | — | — |
 | 17 | project choice | — (each kernel needs its own audio script) | the card stops carrying two kernels | — |
 | 18 | stock-kernel rescue | `patches/0006` in the shipped kernel | as fix 14 | `kernel-input-tca8418-lost-interrupt.md` |
@@ -47,13 +47,13 @@ them out.
 | 21 | workaround | `dri3wsegl-pyra` closes a descriptor twice; a four-byte binary patch removes the second close | the package drops the `close()` at `dri3_ws.c:324` | `pyra-ddk-dri3-wsegl-double-close.md` |
 | 22 | restores | MATE's backlight helper takes the first device it finds, the keyboard light on the stock kernel, so the image ships MATE's screen dimming off and no brightness slider | MATE picks the panel by itself and the image turns its dimming back on | — |
 | 23 | workaround | the vendor image ships its ssh host keys and machine-id, the same on every card; an image should make them on the first boot | the vendor image ships without them | — (none drafted yet) |
-| 24 | setting | — (MATE's default critical-battery action is hibernate, which these kernels can't do) | the kernel gains hibernation (not planned) | — |
+| 24 | setting | MATE's default critical-battery action is hibernate, which these kernels can't do; `pyra-config-desktop` can set it (`patches/userspace/pyra-config/0002`) | `pyra-config` takes 0002 | drafted (`packaging.md`) |
 | 25 | workaround | `pyra-meta`: `pyra-meta-mate` depends on `mate-polkit` ahead of `network-manager-gnome`, so apt never installs ukui-polkit; the patch is in `patches/userspace/pyra-meta-polkit/`. The GL-check half is a setting | the image no longer ships ukui-polkit (the GL-check snippet stays) | `pyra-meta-polkit-ukui-timeout.md` |
 | 26 | project choice | — (the Pyra's own settings app, and the pyra-hacks fork it depends on) | — | — |
 | 27 | project choice | — (a sound icon for the AESS sink's two outputs, in place of MATE's) | — | — |
 | 29 | package fix | `funkeymonkey-pyrainput`: four key names that look up nothing, nub axes left off-centre inside the deadzone, brightness defaults after the config; `systemd-dev` in Build-Depends for the unit (fix 3). Patches in `patches/userspace/funkeymonkey-pyrainput/` | the vendor ships a build with the patches and the unit | `pyra-funkeymonkey-pyrainput-brightness-order.md` (0001; 0002/0003 not drafted yet) |
-| 28 | package fix | `pyra-config-xorg`: Fn+D and Fn+' are Alt as well as `_` and `:`, and Fn+R/Fn+T swap é and è; the patch is in `patches/userspace/pyra-config-xorg/`. The console half restores what Debian's keymap leaves out | `pyra-config-xorg` takes the patch (the console fragment stays) | — (none drafted yet) |
-| 30 | workaround | the image's menu offers `xinput_calibrator`, which knows only the evdev driver; libinput drops the DT's kernel fuzz on a touchscreen and does not filter in its place | the image ships a libinput calibrator, and libinput keeps or applies a touchscreen's fuzz | — (none drafted yet) |
+| 28 | package fix | `pyra-config-xorg`: Fn+D and Fn+' are Alt as well as `_` and `:`, and Fn+R/Fn+T swap é and è; the patch is in `patches/userspace/pyra-config-xorg/`. The console half restores what Debian's keymap leaves out | `pyra-config-xorg` takes the patch (the console fragment stays) | drafted, as `patches/userspace/pyra-config/0003` (`packaging.md`) |
+| 30 | workaround | the image's menu offers `xinput_calibrator`, which knows only the evdev driver; libinput drops the DT's kernel fuzz on a touchscreen and does not filter in its place | `pyra-scripts` takes `patches/userspace/pyra-scripts/0001` (the calibrator) and `pyra-config` takes `pyra-config/0001` (the fuzz rule) | drafted (`packaging.md`) |
 | 31 | project choice | — (a bug-report tool, and a record of how the card was prepared) | — | — |
 | 32 | restores | the image lacks `python3-apt`, which the DBP Installer needs on trixie (its bundled `apt_pkg` is built for Python 3.7); `~/dragonbox` → `/dragonbox` because `dbpd` searches only filesystem roots | the image ships `python3-apt`, and the Installer's RootFs target is a place `dbpd` searches | — |
 | 33 | workaround | `pam_gnome_keyring`'s password step finds no keyring daemon before `pam_systemd` has made `XDG_RUNTIME_DIR`, so a password changed at the greeter never reaches the login keyring (gnome-keyring 48.0) | never, for release images: a password chosen before the first login is the better design anyway | — |
@@ -829,6 +829,11 @@ zero**, so a value the user chose is left alone.
 
 `--check` reports the state, `--undo` removes both files, `--emit-into ROOT`
 writes them to a mounted rootfs offline.
+
+**The vendor already has these routes.** `pyra-scripts`' `conf/alsa.conf` sets
+all four to `HF DAC`/`HS DAC`, and `pyra-init-alsa.sh` restores it, but its only
+caller is the first-run wizard, once, and prep skips the wizard (fix 2). A single
+restore would also lose to the headset race below (`packaging.md`).
 
 **Like fix 8 and unlike fixes 6 and 7, this one does not edit a packaged
 file**, so an upgrade will not silently revert it. It adds a rule in

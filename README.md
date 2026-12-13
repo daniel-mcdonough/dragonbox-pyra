@@ -249,6 +249,7 @@ not instructions). The logs are listed separately at the end.
 | Document | What it covers |
 | --- | --- |
 | [docs/scripts.md](docs/scripts.md) | Every script in the repository, one line each. |
+| [docs/packaging.md](docs/packaging.md) | Where each file prep installs belongs: a vendor package (patches drafted), our fork, our own package, or prep; and why a fork can be replaced by the vendor's next upload. |
 | [docs/building.md](docs/building.md) | Compiling the X driver and the kernel on a PC, and installing a test build safely. |
 | [docs/kernel-changes.md](docs/kernel-changes.md) | Every kernel patch, what it does, and which builds carry it. |
 | [docs/kernel-notes.md](docs/kernel-notes.md) | Kernel tunables worth changing, and the ones to leave alone. |

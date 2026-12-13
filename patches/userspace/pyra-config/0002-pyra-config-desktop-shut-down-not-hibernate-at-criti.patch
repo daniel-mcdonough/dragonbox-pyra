@@ -1,0 +1,52 @@
+From 7187f94ce4bb7e87b3f1aa0429cd9aed3dd4e5d6 Mon Sep 17 00:00:00 2001
+From: Daniel McDonough <90170351+daniel-mcdonough@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 17:14:57 -0500
+Subject: [PATCH pyra-config 2/3] pyra-config-desktop: shut down, not
+ hibernate, at critical battery
+
+mate-power-manager (1.26.1 on trixie) defaults action-critical-battery to
+'hibernate', and action-sleep-type-battery / -ac to 'hibernate' and
+'suspend'. The Pyra's kernels have no hibernation (no /sys/power/disk,
+logind's CanHibernate is "na"). At UPower's action level MATE warns
+"about to hibernate", asks logind to hibernate and is refused. UPower's
+own action falls back to PowerOff, so the machine does go down, but the
+desktop announces the wrong thing and asks for something that can't
+happen. Idle sleep on battery, if a user turns it on, would ask for
+hibernate the same way and do nothing.
+
+Set the critical action to 'shutdown' and both idle sleep types to
+'suspend'. Suspend is not offered as the critical action: a suspended
+Pyra keeps draining the cell. Idle sleep stays off by default
+(sleep-computer-* is 0); this only fixes what it does once turned on.
+
+One mate-power-manager quirk to know: it starts its 20 s critical-action
+countdown without keeping the source ID (gpm-manager.c), so plugging the
+charger in during the countdown doesn't cancel it. With 'hibernate' that
+was harmless because the call failed; with 'shutdown' the machine powers
+off anyway. At 2 % that is the safe outcome.
+
+Tested on a Pyra (V5.x, 4 GB) running the trixie image, with the three
+keys in an override of their own that sorts after 99_pyra.gschema.override:
+compiled with glib-compile-schemas --strict, gsettings reads shutdown,
+suspend, suspend; with the action level raised to 95 % for one boot, MATE
+showed "about to shutdown" and logind powered off 20.2 s after UPower
+reached the action level.
+---
+ desktop/schemas/99_pyra.gschema.override | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/desktop/schemas/99_pyra.gschema.override b/desktop/schemas/99_pyra.gschema.override
+index 90e7ab3..d30da14 100644
+--- a/desktop/schemas/99_pyra.gschema.override
++++ b/desktop/schemas/99_pyra.gschema.override
+@@ -35,4 +35,7 @@ automount-open=false
+ backlight-enable=false
+ button-lid-ac='blank'
+ button-lid-battery='blank'
++action-critical-battery='shutdown'
++action-sleep-type-battery='suspend'
++action-sleep-type-ac='suspend'
+ 
+-- 
+2.56.1
+

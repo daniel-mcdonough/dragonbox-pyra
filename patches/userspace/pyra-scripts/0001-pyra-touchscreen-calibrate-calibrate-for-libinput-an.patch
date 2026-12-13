@@ -1,0 +1,511 @@
+From 7f18e9a0dce1e69c56490cf47f9ae6840ca227a7 Mon Sep 17 00:00:00 2001
+From: Daniel McDonough <90170351+daniel-mcdonough@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 17:12:38 -0500
+Subject: [PATCH pyra-scripts 1/2] pyra-touchscreen-calibrate: calibrate for
+ libinput, and keep the vendor matrix
+
+pyra-touchscreen-calibrate.sh runs xinput_calibrator and writes the
+Section it prints over /etc/X11/xorg.conf.d/99-pyra-touchscreen.conf.
+On the current images that does harm and no good:
+
+- X drives the TSC2007 with the libinput driver (pyra-config-xorg's
+  99-pyra-touchscreen.conf sets a libinput CalibrationMatrix).
+  xinput_calibrator 0.8.0 only knows evdev. It works out evdev min/max
+  values from pointer positions the current matrix has already corrected,
+  and its snippet says MatchDriver "evdev", which libinput never reads.
+  The calibration changes nothing.
+- The file it overwrites is pyra-config-xorg's conffile, so the vendor
+  matrix is gone, and the next pyra-config-xorg upgrade stops at a
+  conffile prompt.
+
+pyra-first-run.sh calls this script when the user says yes to "Calibrate
+touchscreen?", and the menu entry from xinput-calibrator runs the same
+tool, so both paths hit this.
+
+This adds pyra-touch-calibrate, which calibrates for libinput:
+
+1. sets the "libinput Calibration Matrix" property to identity, so taps
+   arrive uncorrected;
+2. shows five targets in turn; each takes the median of the samples while
+   the stylus is held for 500 ms;
+3. fits an affine matrix to the five points by least squares and applies
+   it at once through libXi; a fit whose worst point misses by more than
+   20 px is refused and the old matrix put back, as is Esc;
+4. saves it to 99-zz-pyra-touch-calibration.conf (with sudo), which X
+   reads after 99-pyra-touchscreen.conf and which overrides its matrix.
+   The vendor file is left alone.
+
+--no-save applies until X restarts, --show prints the current, vendor and
+saved matrices, --reset removes the saved file.
+
+pyra-touchscreen-calibrate.sh keeps its name and becomes a wrapper, so
+pyra-first-run.sh needs no change. A menu entry, pyra-touch-calibrate.desktop,
+runs the tool in a terminal (where sudo asks for the password).
+
+The tool is Python 3 with GTK 3 through gi and libXi through ctypes, so
+the package gains Depends on python3, python3-gi, gir1.2-gtk-3.0, libxi6
+and sudo. All five are on the trixie image already. 0.31 dropped a python
+dependency; if python should stay out of pyra-scripts, the tool can live in
+a package of its own and this script can call it there.
+
+Tested on a Pyra (V5.x, 4 GB) running the trixie image with the libinput
+driver, with the tool installed as /usr/local/bin/pyra-touch-calibrate:
+calibrated from the menu entry and saved, the saved file read back at the
+next X start, dragging and writing fine afterwards. This packaging of it
+(the wrapper, the /usr/share/pyra/scripts path, the menu entry) builds
+with dpkg-buildpackage in a Debian trixie container and puts the files
+where shown; it has not been installed or run, nor the first-run path.
+---
+ debian/control                        |   2 +-
+ debian/pyra-scripts.install           |   2 +-
+ desktop/pyra-touch-calibrate.desktop  |  12 +
+ scripts/pyra-touch-calibrate          | 374 ++++++++++++++++++++++++++
+ scripts/pyra-touchscreen-calibrate.sh |  17 +-
+ 5 files changed, 392 insertions(+), 15 deletions(-)
+ create mode 100644 desktop/pyra-touch-calibrate.desktop
+ create mode 100755 scripts/pyra-touch-calibrate
+
+diff --git a/debian/control b/debian/control
+index 9ca402f..b1609f8 100644
+--- a/debian/control
++++ b/debian/control
+@@ -8,6 +8,6 @@ Rules-Requires-Root: no
+ 
+ Package: pyra-scripts
+ Architecture: all
+-Depends: ${misc:Depends}
++Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-3.0, libxi6, sudo
+ Description: Support scripts for Pyra handheld
+  Various scripts to test or configure hardware
+diff --git a/debian/pyra-scripts.install b/debian/pyra-scripts.install
+index 0a95880..09c2fd5 100644
+--- a/debian/pyra-scripts.install
++++ b/debian/pyra-scripts.install
+@@ -1,2 +1,2 @@
+ scripts/* /usr/share/pyra/scripts/
+-
++desktop/pyra-touch-calibrate.desktop /usr/share/applications/
+diff --git a/desktop/pyra-touch-calibrate.desktop b/desktop/pyra-touch-calibrate.desktop
+new file mode 100644
+index 0000000..6d9b59b
+--- /dev/null
++++ b/desktop/pyra-touch-calibrate.desktop
+@@ -0,0 +1,12 @@
++[Desktop Entry]
++Name=Calibrate Touchscreen
++Name[de]=Touchscreen Kalibrieren
++Name[nl]=Touchscreen Kalibreren
++Name[ru]=Калибровка тачскрина
++Comment=Calibrate the touchscreen for the libinput driver and keep it
++Exec=/bin/sh -c "/usr/share/pyra/scripts/pyra-touch-calibrate; echo; echo Press Enter to close this window.; read x"
++Terminal=true
++Type=Application
++Icon=xinput_calibrator
++StartupNotify=true
++Categories=System;Settings;
+diff --git a/scripts/pyra-touch-calibrate b/scripts/pyra-touch-calibrate
+new file mode 100755
+index 0000000..267cfaa
+--- /dev/null
++++ b/scripts/pyra-touch-calibrate
+@@ -0,0 +1,374 @@
++#!/usr/bin/env python3
++"""Calibrate the Pyra's touchscreen for the libinput X driver, and keep it.
++
++The X server drives the TSC2007 with libinput, which takes its calibration as a
++matrix: the "libinput Calibration Matrix" property, set from an X config with
++Option "CalibrationMatrix". The packaged xinput_calibrator (0.8.0) only knows
++the evdev driver. On libinput it computes evdev min/max values from pointer
++positions that are already corrected by the current matrix, and it suggests a
++MatchDriver "evdev" snippet that libinput never reads. So its result changes
++nothing.
++
++This tool does the job for libinput:
++
++  1. sets the matrix to identity, so taps arrive uncorrected;
++  2. shows five targets, one at a time; touch and hold each one until it turns
++     green, then lift. The median of the samples while held is used;
++  3. fits an affine matrix to the five points (least squares) and applies it
++     at once (through libXi, as xinput set-prop would);
++  4. saves it to /etc/X11/xorg.conf.d/99-zz-pyra-touch-calibration.conf
++     (with sudo), which X reads after the vendor's 99-pyra-touchscreen.conf
++     and which overrides its matrix. The vendor file is left alone, so a
++     package upgrade does not ask about it.
++
++Esc, or a fit worse than MAX_RESIDUAL_PX, puts the previous matrix back and
++saves nothing.
++
++    pyra-touch-calibrate             calibrate, apply and save
++    pyra-touch-calibrate --no-save   calibrate and apply until X restarts
++    pyra-touch-calibrate --show      print the current, vendor and saved matrices
++    pyra-touch-calibrate --reset     remove the saved file, back to the vendor matrix
++
++Run it from a terminal in the desktop session (it asks for the sudo password
++there), or from the menu: "Calibrate Touchscreen" opens it in one. Needs
++python3-gi and libXi (libxi6); both are on the Pyra's image.
++"""
++import ctypes, os, subprocess, sys, tempfile
++
++DEVICE = "TSC2007 Touchscreen"
++PROP = "libinput Calibration Matrix"
++VENDOR_CONF = "/etc/X11/xorg.conf.d/99-pyra-touchscreen.conf"
++CONF = "/etc/X11/xorg.conf.d/99-zz-pyra-touch-calibration.conf"
++IDENTITY = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
++INSET = 0.1            # targets this far in from each edge, as a fraction
++HOLD_MS = 500          # a target needs the stylus held this long
++MAX_RESIDUAL_PX = 20   # refuse a fit whose worst point misses by more
++
++
++def die(msg):
++    print("FAILED: " + msg, file=sys.stderr)
++    sys.exit(1)
++
++
++class _XIDeviceInfo(ctypes.Structure):
++    _fields_ = [("deviceid", ctypes.c_int), ("name", ctypes.c_char_p),
++                ("use", ctypes.c_int), ("attachment", ctypes.c_int),
++                ("enabled", ctypes.c_int), ("num_classes", ctypes.c_int),
++                ("classes", ctypes.c_void_p)]
++
++
++class _XI:
++    """The two calls xinput makes for us, through libXi (no xinput package).
++
++    XI2 property data of format 32 is 32-bit items, so the matrix travels as
++    nine C floats, as xinput's own XI2 code sends it."""
++
++    def __init__(self):
++        x11 = ctypes.CDLL("libX11.so.6")
++        xi = ctypes.CDLL("libXi.so.6")
++        x11.XOpenDisplay.restype = ctypes.c_void_p
++        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
++        x11.XInternAtom.restype = ctypes.c_ulong
++        x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
++        x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
++        x11.XFree.argtypes = [ctypes.c_void_p]
++        xi.XIQueryVersion.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(ctypes.c_int)] * 2
++        xi.XIQueryDevice.restype = ctypes.POINTER(_XIDeviceInfo)
++        xi.XIQueryDevice.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_int)]
++        xi.XIFreeDeviceInfo.argtypes = [ctypes.POINTER(_XIDeviceInfo)]
++        xi.XIGetProperty.argtypes = [
++            ctypes.c_void_p, ctypes.c_int, ctypes.c_ulong, ctypes.c_long, ctypes.c_long,
++            ctypes.c_int, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
++            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulong),
++            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_void_p)]
++        xi.XIChangeProperty.argtypes = [
++            ctypes.c_void_p, ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong,
++            ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
++        self.x11, self.xi = x11, xi
++        self.dpy = x11.XOpenDisplay(None)
++        if not self.dpy:
++            die("cannot open the X display %r" % os.environ.get("DISPLAY"))
++        major, minor = ctypes.c_int(2), ctypes.c_int(0)
++        if xi.XIQueryVersion(self.dpy, ctypes.byref(major), ctypes.byref(minor)) != 0:
++            die("the X server has no XInput 2")
++        n = ctypes.c_int()
++        devs = xi.XIQueryDevice(self.dpy, 0, ctypes.byref(n))   # XIAllDevices
++        ids = [devs[i].deviceid for i in range(n.value) if devs[i].name == DEVICE.encode()]
++        xi.XIFreeDeviceInfo(devs)
++        if not ids:
++            die("X has no input device named %r" % DEVICE)
++        self.dev = ids[0]
++        self.prop = x11.XInternAtom(self.dpy, PROP.encode(), True)
++        self.float = x11.XInternAtom(self.dpy, b"FLOAT", True)
++
++    def get(self):
++        type_, fmt_, n, after = ctypes.c_ulong(), ctypes.c_int(), ctypes.c_ulong(), ctypes.c_ulong()
++        data = ctypes.c_void_p()
++        if (not self.prop or self.xi.XIGetProperty(
++                self.dpy, self.dev, self.prop, 0, 9, False, 0, ctypes.byref(type_),
++                ctypes.byref(fmt_), ctypes.byref(n), ctypes.byref(after), ctypes.byref(data)) != 0
++                or type_.value != self.float or fmt_.value != 32 or n.value != 9):
++            if data:
++                self.x11.XFree(data)
++            die("%r has no %r property: is X using the libinput driver for it?" % (DEVICE, PROP))
++        m = list(ctypes.cast(data, ctypes.POINTER(ctypes.c_float * 9)).contents)
++        self.x11.XFree(data)
++        return m
++
++    def set(self, m):
++        arr = (ctypes.c_float * 9)(*m)
++        self.xi.XIChangeProperty(self.dpy, self.dev, self.prop, self.float, 32, 0, arr, 9)
++        self.x11.XSync(self.dpy, False)   # PropModeReplace; XSync reports errors now
++
++
++_xi = None
++
++
++def _xinput():
++    global _xi
++    if _xi is None:
++        _xi = _XI()
++    return _xi
++
++
++def get_matrix():
++    return _xinput().get()
++
++
++def set_matrix(m):
++    _xinput().set(m)
++
++
++def vendor_matrix():
++    try:
++        with open(VENDOR_CONF) as f:
++            for line in f:
++                if "CalibrationMatrix" in line:
++                    return [float(v) for v in line.split('"')[3].split()]
++    except (OSError, IndexError, ValueError):
++        pass
++    return IDENTITY
++
++
++def fmt(m):
++    return " ".join("%.6f" % v for v in m)
++
++
++def solve3(a, b):
++    """Gaussian elimination with partial pivoting for a 3x3 system."""
++    m = [row[:] + [v] for row, v in zip(a, b)]
++    for c in range(3):
++        p = max(range(c, 3), key=lambda r: abs(m[r][c]))
++        if abs(m[p][c]) < 1e-12:
++            raise ValueError("the points do not span the screen")
++        m[c], m[p] = m[p], m[c]
++        for r in range(3):
++            if r != c:
++                f = m[r][c] / m[c][c]
++                m[r] = [x - f * y for x, y in zip(m[r], m[c])]
++    return [m[r][3] / m[r][r] for r in range(3)]
++
++
++def fit(measured, targets):
++    """Least-squares affine map, normalised coordinates: target = M * measured."""
++    ata = [[0.0] * 3 for _ in range(3)]
++    atx, aty = [0.0] * 3, [0.0] * 3
++    for (mx, my), (tx, ty) in zip(measured, targets):
++        row = (mx, my, 1.0)
++        for i in range(3):
++            for j in range(3):
++                ata[i][j] += row[i] * row[j]
++            atx[i] += row[i] * tx
++            aty[i] += row[i] * ty
++    return solve3(ata, atx) + solve3(ata, aty) + [0.0, 0.0, 1.0]
++
++
++def median(v):
++    v = sorted(v)
++    n = len(v)
++    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
++
++
++def save(m):
++    text = ('# Written by pyra-touch-calibrate. Overrides the matrix in\n'
++            '# 99-pyra-touchscreen.conf; delete this file (or run\n'
++            '# pyra-touch-calibrate --reset) to go back to it.\n'
++            'Section "InputClass"\n'
++            '\tIdentifier "Pyra touchscreen calibration"\n'
++            '\tMatchProduct "%s"\n'
++            '\tOption "CalibrationMatrix" "%s"\n'
++            'EndSection\n') % (DEVICE, fmt(m))
++    with tempfile.NamedTemporaryFile("w", suffix=".conf", delete=False) as f:
++        f.write(text)
++    try:
++        subprocess.run(["sudo", "install", "-m", "644", f.name, CONF], check=True)
++    except (subprocess.CalledProcessError, FileNotFoundError):
++        print("Not saved. To keep it, put this in %s:\n\n%s" % (CONF, text))
++        return False
++    finally:
++        os.unlink(f.name)
++    print("Saved to " + CONF)
++    return True
++
++
++def calibrate(no_save):
++    import gi
++    gi.require_version("Gtk", "3.0")
++    from gi.repository import Gtk, Gdk, GLib
++
++    old = get_matrix()
++    set_matrix(IDENTITY)
++    root = Gdk.get_default_root_window()
++    w, h = root.get_width(), root.get_height()
++    win = Gtk.Window()
++    targets = [(INSET, INSET), (1 - INSET, INSET), (1 - INSET, 1 - INSET),
++               (INSET, 1 - INSET), (0.5, 0.5)]
++    st = {"i": 0, "samples": [], "held": False, "t0": 0, "long": False,
++          "measured": [], "spread": [], "ok": False}
++
++    def draw(widget, cr):
++        cr.set_source_rgb(0, 0, 0)
++        cr.paint()
++        cr.set_source_rgb(0.8, 0.8, 0.8)
++        cr.select_font_face("Sans")
++        cr.set_font_size(22)
++        cr.move_to(w * 0.25, h * 0.35)
++        cr.show_text("Touch and hold each cross until it turns green.  Esc cancels.")
++        cr.move_to(w * 0.25, h * 0.35 + 30)
++        cr.show_text("Point %d of %d" % (st["i"] + 1, len(targets)))
++        if st["i"] < len(targets):
++            x, y = targets[st["i"]][0] * w, targets[st["i"]][1] * h
++            if st["held"] and st["long"]:
++                cr.set_source_rgb(0.2, 1, 0.2)
++            else:
++                cr.set_source_rgb(1, 0.3, 0.3)
++            cr.set_line_width(2)
++            for dx, dy in ((-30, 0), (30, 0), (0, -30), (0, 30)):
++                cr.move_to(x, y)
++                cr.line_to(x + dx, y + dy)
++            cr.stroke()
++            cr.arc(x, y, 12, 0, 6.2832)
++            cr.stroke()
++
++    def add(ev):
++        st["samples"].append((ev.x_root / w, ev.y_root / h))
++        area.queue_draw()
++
++    def long_enough(t0):
++        if st["held"] and st["t0"] == t0:
++            st["long"] = True
++            area.queue_draw()
++        return False
++
++    # A still stylus may send few motion events (none at all with kernel
++    # fuzz), so a target is done by time held, not by samples.
++    def press(widget, ev):
++        st["held"], st["samples"], st["t0"], st["long"] = True, [], ev.time, False
++        GLib.timeout_add(HOLD_MS, long_enough, ev.time)
++        add(ev)
++
++    def motion(widget, ev):
++        if st["held"]:
++            add(ev)
++
++    def release(widget, ev):
++        st["held"] = False
++        s = st["samples"]
++        if ev.time - st["t0"] < HOLD_MS:
++            area.queue_draw()
++            return
++        xs, ys = [p[0] for p in s], [p[1] for p in s]
++        st["measured"].append((median(xs), median(ys)))
++        st["spread"].append(((max(xs) - min(xs)) * w, (max(ys) - min(ys)) * h, len(s)))
++        st["i"] += 1
++        st["samples"] = []
++        if st["i"] == len(targets):
++            st["ok"] = True
++            Gtk.main_quit()
++        area.queue_draw()
++
++    def key(widget, ev):
++        if ev.keyval == Gdk.KEY_Escape:
++            Gtk.main_quit()
++
++    area = Gtk.DrawingArea()
++    area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
++                    | Gdk.EventMask.POINTER_MOTION_MASK)
++    area.connect("draw", draw)
++    area.connect("button-press-event", press)
++    area.connect("motion-notify-event", motion)
++    area.connect("button-release-event", release)
++    win.connect("key-press-event", key)
++    win.connect("destroy", lambda *a: Gtk.main_level() and Gtk.main_quit())
++    win.add(area)
++    win.fullscreen()
++    win.show_all()
++    try:
++        Gtk.main()
++    finally:
++        if not st["ok"]:
++            set_matrix(old)
++    # Gtk.main() has returned, so nothing sends the destroy to X by itself:
++    # without this the frozen fullscreen window stays up, deaf to Esc, over
++    # the terminal where sudo asks for the password below.
++    win.destroy()
++    while Gtk.events_pending():
++        Gtk.main_iteration()
++    Gdk.Display.get_default().sync()
++    if not st["ok"]:
++        print("Cancelled; matrix left as it was.")
++        return 1
++
++    for n, ((mx, my), (sx, sy, k)) in enumerate(zip(st["measured"], st["spread"]), 1):
++        print("point %d: tapped %.0f,%.0f px for target %.0f,%.0f; %d samples, "
++              "spread while held %.0f x %.0f px"
++              % (n, mx * w, my * h, targets[n - 1][0] * w, targets[n - 1][1] * h, k, sx, sy))
++    try:
++        m = fit(st["measured"], targets)
++    except ValueError as e:
++        set_matrix(old)
++        die(str(e) + "; matrix left as it was")
++    worst = 0.0
++    for (mx, my), (tx, ty) in zip(st["measured"], targets):
++        cx = m[0] * mx + m[1] * my + m[2]
++        cy = m[3] * mx + m[4] * my + m[5]
++        worst = max(worst, ((cx - tx) * w) ** 2 + ((cy - ty) * h) ** 2)
++    worst **= 0.5
++    print("matrix: %s\nworst point after the fit: %.1f px" % (fmt(m), worst))
++    if worst > MAX_RESIDUAL_PX:
++        set_matrix(old)
++        print("That is more than %d px: a target was probably missed. "
++              "Matrix left as it was; run it again." % MAX_RESIDUAL_PX)
++        return 1
++    set_matrix(m)
++    print("Applied.")
++    if not no_save:
++        save(m)
++    return 0
++
++
++def main():
++    args = sys.argv[1:]
++    if args and args[0] in ("-h", "--help"):
++        print(__doc__)
++        return 0
++    if not os.environ.get("DISPLAY"):
++        die("no DISPLAY: run this in the desktop session")
++    if args == ["--show"]:
++        print("current:  " + fmt(get_matrix()))
++        print("vendor:   " + fmt(vendor_matrix()))
++        print("saved:    " + (CONF if os.path.exists(CONF) else "none"))
++        return 0
++    if args == ["--reset"]:
++        if os.path.exists(CONF):
++            subprocess.run(["sudo", "rm", "-f", CONF], check=True)
++        set_matrix(vendor_matrix())
++        print("Back to the vendor matrix: " + fmt(get_matrix()))
++        return 0
++    if args not in ([], ["--no-save"]):
++        die("unknown arguments %s; see --help" % " ".join(args))
++    return calibrate(args == ["--no-save"])
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/pyra-touchscreen-calibrate.sh b/scripts/pyra-touchscreen-calibrate.sh
+index 2c269bc..89ef58d 100755
+--- a/scripts/pyra-touchscreen-calibrate.sh
++++ b/scripts/pyra-touchscreen-calibrate.sh
+@@ -1,14 +1,5 @@
+ #!/bin/sh
+-
+-CAL="$(xinput_calibrator | sed -n '/Section/,/EndSection/p')"
+-
+-if [ -z "$CAL" ]
+-then
+-	echo "Calibration canceled."
+-	exit 1
+-fi
+-
+-echo "$CAL" > /etc/X11/xorg.conf.d/99-pyra-touchscreen.conf
+-
+-exit 0
+-
++# The touchscreen runs under the libinput X driver, which xinput_calibrator
++# (evdev only) cannot calibrate. pyra-touch-calibrate fits libinput's
++# CalibrationMatrix and saves it beside 99-pyra-touchscreen.conf.
++exec /usr/share/pyra/scripts/pyra-touch-calibrate "$@"
+-- 
+2.56.1
+

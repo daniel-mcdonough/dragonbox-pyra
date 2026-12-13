@@ -1,0 +1,75 @@
+From 5402257c2cd95ad92bd82cf54a9b7dea4acfdffd Mon Sep 17 00:00:00 2001
+From: Daniel McDonough <90170351+daniel-mcdonough@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 17:12:13 -0500
+Subject: [PATCH pyra-config 1/3] pyra-config-udev: keep the touchscreen's
+ kernel fuzz under libinput
+
+The Pyra's DT gives the TSC2007 touchscreen-fuzz-x/-y = <5>, so the
+kernel filters the ADC noise. libinput's 90-libinput-fuzz-override.rules
+copies the fuzz into LIBINPUT_FUZZ_00/01 and then sets the kernel's to 0
+(libinput-fuzz-to-zero), expecting libinput to filter instead. libinput
+(1.28 on trixie) does not use those values for a touchscreen, so nothing
+filters, and the pointer jitters under a still stylus.
+
+91-pyra-touch-fuzz.rules, for the TSC2007 only, sets EVDEV_ABS_00/01 to
+":::<LIBINPUT_FUZZ>" and runs udev's keyboard builtin, which writes the
+fuzz back. RUN entries run in the order they are added, so it runs after
+libinput's program. A hwdb entry can't do this: 60-evdev.rules applies
+hwdb values before libinput's rule runs.
+
+Side effects:
+- libinput logs "kernel fuzz of 5 even with LIBINPUT_FUZZ_00 present" (and
+  _01) each time X opens the touchscreen, then uses a fuzz of 0 itself, so
+  the kernel filters once and libinput adds nothing.
+- The kernel's filter works in axis steps (1.78 px across, 0.56 px down):
+  a 1-step change is dropped, 2 to 9 steps are damped. A slow stroke lags
+  by a few pixels; a still stylus holds still.
+- A second udev trigger no longer loses the fuzz, the drawback libinput's
+  own rule notes, because the kernel value is 5 again when
+  libinput-fuzz-extract reads it.
+
+Tested on a Pyra (V5.x, 4 GB) running the trixie image, with the rule in
+/etc/udev/rules.d: after udevadm trigger and after cold boots, evtest shows
+Fuzz 5 on ABS_X and ABS_Y, X logs the two expected lines per add and
+nothing else, udevadm verify passes the rule, and drawing and dragging
+are steady. In /lib/udev/rules.d it sorts after the libinput rule
+(90-libinput-fuzz-override.rules) the same way; not tested there.
+---
+ udev/91-pyra-touch-fuzz.rules | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+ create mode 100644 udev/91-pyra-touch-fuzz.rules
+
+diff --git a/udev/91-pyra-touch-fuzz.rules b/udev/91-pyra-touch-fuzz.rules
+new file mode 100644
+index 0000000..426b728
+--- /dev/null
++++ b/udev/91-pyra-touch-fuzz.rules
+@@ -0,0 +1,25 @@
++# Puts the TSC2007's kernel fuzz back after libinput's
++# 90-libinput-fuzz-override.rules takes it away.
++#
++# The DT asks for touchscreen-fuzz-x/-y = <5>. libinput's rule copies that into
++# LIBINPUT_FUZZ_00/01 and its RUN sets the kernel fuzz to 0, but libinput 1.28
++# does not use those values for a touchscreen, so the raw ADC noise reaches the
++# pointer as jitter.
++# RUN entries run in the order they were added, so this one runs after
++# libinput-fuzz-to-zero. udev's keyboard builtin applies EVDEV_ABS_<axis>
++# (min:max:res:fuzz:flat; empty fields keep the kernel's values).
++# A hwdb entry cannot do this: 60-evdev applies it before libinput's rule.
++
++ACTION=="remove", GOTO="pyra_touch_fuzz_end"
++KERNEL!="event*", GOTO="pyra_touch_fuzz_end"
++ENV{ID_INPUT_TOUCHSCREEN}!="1", GOTO="pyra_touch_fuzz_end"
++# Not ATTRS{name}!=: that is true at event4 itself, which has no name.
++ATTRS{name}=="TSC2007 Touchscreen", GOTO="pyra_touch_fuzz_tsc2007"
++GOTO="pyra_touch_fuzz_end"
++LABEL="pyra_touch_fuzz_tsc2007"
++
++ENV{LIBINPUT_FUZZ_00}=="?*", ENV{EVDEV_ABS_00}=":::$env{LIBINPUT_FUZZ_00}"
++ENV{LIBINPUT_FUZZ_01}=="?*", ENV{EVDEV_ABS_01}=":::$env{LIBINPUT_FUZZ_01}"
++ENV{EVDEV_ABS_00}=="?*", RUN{builtin}+="keyboard"
++
++LABEL="pyra_touch_fuzz_end"
+-- 
+2.56.1
+
