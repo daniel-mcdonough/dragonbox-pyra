@@ -10,7 +10,7 @@
 # repository, it is unpacked from the vendor .7z (archive checked too). Runs on
 # a COPY, so the image itself stays pristine for the next run. Snapshots the whole rootfs before and after, so an unexpected write
 # anywhere in the tree cannot go unnoticed. Then runs the prep script, asserts
-# the end state of fixes 1 to 36 (fix 2 with --set-password and
+# the end state of fixes 1 to 37 (fix 2 with --set-password and
 # --ssh-key, fix 14 with --grow-on-boot), runs it a second time and requires the
 # filesystem to be unchanged, checks that fix 23 keeps a card's own host keys
 # and machine-id (and removes a vendor key mixed in with them), checks that a missing fix 5 payload and an
@@ -1622,6 +1622,25 @@ grep -qx 'backup_initramfs=no' "$U" && p "fix36: the file's other setting is the
 got=$(in_chroot sh -c '. /etc/initramfs-tools/update-initramfs.conf; echo "$update_initramfs"' 2>&1 || true)
 [[ $got == all ]] && p "fix36: the image's shell reads update_initramfs=all from the conffile" || f "fix36: the conffile gives update_initramfs='$got'"
 
+i "assert fix 37 — gl4es is the libGL, and Xorg does not load it"
+G=/usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1
+for n in libGL.so.1 libGL.so; do
+    [[ $(readlink "$MNT/usr/local/lib/pyra-gl4es/$n" 2>/dev/null) == "$G" ]] \
+        && p "fix37: /usr/local/lib/pyra-gl4es/$n links gl4es" || f "fix37: /usr/local/lib/pyra-gl4es/$n is $(readlink "$MNT/usr/local/lib/pyra-gl4es/$n" 2>/dev/null || echo missing)"
+done
+[[ -f $MNT$G ]] && p "fix37: the image has gl4es's libGL.so.1" || f "fix37: the image has no $G"
+C=$MNT/etc/ld.so.conf.d/02_pyra-gl4es.conf
+[[ $(grep -v '^#' "$C" 2>/dev/null) == /usr/local/lib/pyra-gl4es && $(stat -c '%a %u:%g' "$C") == "644 0:0" ]] \
+    && p "fix37: 02_pyra-gl4es.conf lists the directory, 644 root:root" || f "fix37: 02_pyra-gl4es.conf: $(cat "$C" 2>/dev/null | tr '\n' ' ')"
+X=$MNT/etc/X11/xorg.conf.d/21-pyra-glx-module.conf
+[[ $(grep -v '^#' "$X" 2>/dev/null | tr -s ' \n' ' ') == 'Section "Module" Disable "glx" EndSection ' ]] \
+    && p "fix37: 21-pyra-glx-module.conf disables the glx module" || f "fix37: 21-pyra-glx-module.conf: $(grep -v '^#' "$X" 2>/dev/null | tr '\n' ' ')"
+# The image's own loader, under qemu, resolves a program that links libGL.
+got=$(in_chroot /lib/ld-linux-armhf.so.3 --list /usr/libexec/mate-session-check-accelerated-gl-helper 2>&1 | awk '$1=="libGL.so.1"{print $3}')
+[[ $got == /usr/local/lib/pyra-gl4es/libGL.so.1 ]] && p "fix37: the image's ld.so loads gl4es for MATE's GL check" || f "fix37: the image's ld.so loads libGL.so.1 from '$got'"
+got=$(in_chroot /sbin/ldconfig -p 2>/dev/null | awk '$1=="libGL.so"{print $NF; exit}')
+[[ $got == /usr/local/lib/pyra-gl4es/libGL.so ]] && p "fix37: the cache's first libGL.so is gl4es" || f "fix37: the cache's first libGL.so is '$got'"
+
 ########################################################################
 i "run 2 — idempotency"
 ########################################################################
@@ -1704,6 +1723,8 @@ if [[ $SON == yes ]]; then
 fi
 grep -qF "fix36: update-initramfs already rebuilds every kernel's initrd" "$OUT/prep-run2.log" \
     && p "run 2 reported fix36's setting already in place" || f "run 2 did not report fix36's setting in place"
+[[ $(grep -cE 'fix37: .*already (links gl4es|up to date|puts gl4es first)' "$OUT/prep-run2.log") -eq 5 ]] \
+    && p "run 2 found fix37's two links, two files and the cache in place" || f "run 2 did not find all of fix37's links, files and cache in place"
 for m in 'is already diverted' 'already fixed' 'already carries the Fn fragment' 'already has the Fn keys'; do
     grep -F 'fix28: ' "$OUT/prep-run2.log" | grep -qF "$m" \
         && p "run 2 reported fix28's '$m'" || f "run 2 did not report fix28's '$m'"

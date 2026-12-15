@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apply the thirty-six known fixes to a freshly-written Debian 13 (trixie) Pyra SD card.
+# Apply the thirty-seven known fixes to a freshly-written Debian 13 (trixie) Pyra SD card.
 # Run against the MOUNTED rootfs partition, with the boot partition mounted at
 # its /boot, before the card's first boot.
 #
@@ -2896,6 +2896,74 @@ else
     chown 0:0 "$UIC.pyra-prep"
     mv -f -- "$UIC.pyra-prep" "$UIC"
     ok "fix36: update-initramfs rebuilds every kernel's initrd ('$OLD' was the highest version only)"
+fi
+
+# ---------------------------------------------------------------------- fix 37
+#
+# With GLX off (fix 4) mesa's libGL fails for every program that links it:
+# glxinfo, glxgears, glmark2, an SDL2 window or renderer, a DBP started without
+# the gl4es wrapper. gl4es does glX* itself and draws on the SGX, so its
+# libGL.so.1 goes first in ld.so's cache: those programs then run on the SGX,
+# and SDL2's default renderer goes from software to GL (development log §R149,
+# gl4es.md "System-wide"). The links live in a directory prep owns, listed by
+# 02_pyra-gl4es.conf; ldconfig reads ld.so.conf.d in name order, so it comes
+# after the SGX blob's 01_ and before the multiarch directories. libGL.so is
+# linked too, because glmark2 dlopens that name first and finds glvnd's once
+# libgl-dev is installed. Xorg loads its glx module even with the extension
+# disabled, and the module links libGL.so.1, which would put gl4es and the blob
+# into the X server; Disable "glx" stops the load. Removing the two files and
+# running ldconfig gives mesa's libGL back.
+
+GL4ES_LIB=/usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1
+GL4ES_DIR=/usr/local/lib/pyra-gl4es
+GL4ES_CONF=$ROOT/etc/ld.so.conf.d/02_pyra-gl4es.conf
+GLXMOD_CONF=$XCONFD/21-pyra-glx-module.conf
+if [[ ! -f $ROOT$GL4ES_LIB ]]; then
+    warn "fix37: no $GL4ES_LIB in the image (libgl-gl4es-pyra missing?); libGL stays mesa's"
+else
+    mkdir -p "$ROOT$GL4ES_DIR"
+    for n in libGL.so.1 libGL.so; do
+        if [[ $(readlink "$ROOT$GL4ES_DIR/$n" 2>/dev/null) == "$GL4ES_LIB" ]]; then
+            ok "fix37: $GL4ES_DIR/$n already links gl4es"
+        else
+            ln -sfn "$GL4ES_LIB" "$ROOT$GL4ES_DIR/$n"
+            ok "fix37: $GL4ES_DIR/$n links gl4es"
+        fi
+    done
+    want=$(printf '# dragonbox-pyra prep, fix 37: gl4es is the libGL (docs/fixes.md).\n%s\n' "$GL4ES_DIR")
+    if [[ -f $GL4ES_CONF && $(<"$GL4ES_CONF") == "$want" ]]; then
+        ok "fix37: ${GL4ES_CONF#$ROOT} already up to date"
+    else
+        printf '%s\n' "$want" >"$GL4ES_CONF"
+        chmod 0644 "$GL4ES_CONF"
+        ok "fix37: wrote ${GL4ES_CONF#$ROOT}"
+    fi
+    want=$(cat <<'EOF'
+# dragonbox-pyra prep, fix 37: the glx module links libGL.so.1, which is gl4es
+# on this card (docs/fixes.md). Fix 4 has turned the extension off; this stops
+# the module, and gl4es and the SGX blob with it, loading into the X server.
+Section "Module"
+    Disable "glx"
+EndSection
+EOF
+)
+    if [[ -f $GLXMOD_CONF && $(<"$GLXMOD_CONF") == "$want" ]]; then
+        ok "fix37: ${GLXMOD_CONF#$ROOT} already up to date"
+    else
+        printf '%s\n' "$want" >"$GLXMOD_CONF"
+        chmod 0644 "$GLXMOD_CONF"
+        ok "fix37: wrote ${GLXMOD_CONF#$ROOT}"
+    fi
+    # The first libGL.so.1 the image's cache lists is the one ld.so loads.
+    gl_first() { in_chroot /sbin/ldconfig -p 2>/dev/null | awk -v n="$1" '$1==n{print $NF; exit}'; }
+    if [[ $(gl_first libGL.so.1) == "$GL4ES_DIR/libGL.so.1" && $(gl_first libGL.so) == "$GL4ES_DIR/libGL.so" ]]; then
+        ok "fix37: ld.so's cache already puts gl4es first"
+    else
+        in_chroot /sbin/ldconfig 2>/dev/null || die "fix37: the image's ldconfig failed"
+        [[ $(gl_first libGL.so.1) == "$GL4ES_DIR/libGL.so.1" ]] ||
+            die "fix37: after ldconfig the cache's libGL.so.1 is $(gl_first libGL.so.1), not gl4es"
+        ok "fix37: ran ldconfig; libGL.so.1 is gl4es"
+    fi
 fi
 
 # ------------------------------------------------------------------- release

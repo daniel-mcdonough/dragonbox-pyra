@@ -150,8 +150,9 @@ compressed for a desktop GPU will be decompressed on the CPU, or refused.
 
 ## Why this is not put into `ld.so.conf`
 
-The same reason `gl4es` ships as a wrapper rather than replacing mesa's
-`libGL`, and one more.
+gl4es did go system-wide (fix 37), but the case is different. Mesa's `libGL`
+was dead anyway with GLX off, so nothing that worked lost anything. Mesa's
+`libGLESv2` is not dead.
 
 Adding the shim directory to `ld.so.conf` would hand the blob **every** GLES2
 program on the machine, including the ones that must not have it: anything

@@ -4633,3 +4633,35 @@ The blob's `eglChooseConfig` treats size requests as minimums (`experiments/egl-
 scorer rejects every config, because each depth-24 config carries an unrequested stencil 8. A
 spec-conformant `eglChooseConfig` shim in front of the blob changed nothing and was dropped. gl4es lowers a
 depth-32 GLX request to depth 24 before it calls EGL. `docs/gl4es.md` has the corrected section.
+
+## 2026-12-14 — gl4es as the system-wide libGL, fix 37 (R149)
+
+Release card r8, kernel `5.6.19-m4-kbdled-sched`, `libgl-gl4es-pyra` 1.1.7.1, `DISPLAY=:0` over ssh. Installed for
+the test: `mesa-utils`, `mpv` 0.40.0, `gtk-3-examples`, `libsdl2-dev` 2.32.4 (pulls in `libgl-dev`), `firefox-esr`
+153.8.0esr, `falkon` 25.04.1. `sdlprobe` is a test program: SDL2's default renderer drawing 200 64×64 sprites
+per frame at 800×480 with vsync off, then an `SDL_WINDOW_OPENGL` context.
+
+- **Before** (vendor `ld.so` cache, glvnd `libGL`): `glxinfo`, `glxgears`, `glmark2` fail on GLX; SDL2's
+  accelerated renderer fails (`Couldn't find matching render driver`), its default is software at 51 fps, and
+  the GL window fails with `GLX is not supported`; `mate-session-check-accelerated` says `No hardware 3D support`;
+  Firefox's `glxtest` says `GLX extension missing`; Falkon segfaults (EGL 3005); mpv segfaults.
+- **Xorg loads glvnd's `libGL` with GLX off:** `/proc/<Xorg>/maps` had `libglx.so`, `libGL.so.1.7.0`,
+  `libGLX.so.0.0.0`; the log has `LoadModule: "glx"` after `Extension "GLX" is disabled`.
+- **gl4es first** (a link directory in `02_*.conf`, `ldconfig`): `glxinfo` GL4ES 2.1, `glxgears` 830-900 FPS,
+  `glmark2 --visual-config stencil=8` `build` 435-438 FPS (needs `libGL.so` linked too, see below), SDL2 default
+  renderer `opengl` 602-610 fps, GL window GL4ES 2.1. `glmark2-es2` unchanged (437). Firefox starts and draws;
+  one of its processes maps gl4es; content processes don't. GTK3 GLArea gets a context, and the demo's
+  GLSL 1.30 shader fails to compile. MATE's check reports `GL4ES wrapper`. Falkon and mpv: unchanged.
+- **SDL2, batching on, three runs each, SoC 73-74 °C, 1.5 GHz:** `opengles2` 616-618, `opengl` (gl4es) 604-607,
+  software 133-135 fps. With a driver named and batching left off: `opengl` 282-288, `opengles2` 301-310.
+- **mpv crashes on the vendor cache too:** default VO in lavapipe (`x11vk`); `--gpu-api=opengl` in
+  `libpvrDRI3WSEGL.so` → `XGetXCBConnection` from the DRM/GBM context. `--vo=xv` plays. Not gl4es.
+- **`libGL.so`:** with `libgl-dev` installed, glmark2 dlopens `libGL.so` (glvnd's) first and fails even under
+  the `gl4es` wrapper; linking `libGL.so` to gl4es as well fixes it.
+- **Cost:** `libavdevice` links `libGL.so.1`. `ffmpeg -version` 597-636 ms with gl4es, 406-417 ms without (5 runs).
+- **X restart** (`systemctl restart lightdm`, temporary autologin): with gl4es first and no module line, the
+  desktop came up (3.7 s to marco) and Xorg mapped gl4es's `libGL.so.1` and the blob's `libGLESv2`. With
+  `Section "Module" Disable "glx"`: 3.9 s, Xorg maps no GL library, `glxgears` 830-880 FPS. Running processes
+  holding gl4es after login: only the session manager.
+- **Fix 37's files by hand** (the commands in `fixes.md`), X restarted: Xorg GL maps 0, marco, mate-panel and caja
+  up, `glxinfo` GL4ES, SDL2 `opengl` 583 fps. The card keeps them.

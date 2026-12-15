@@ -16,6 +16,9 @@ image, and `/usr/bin/gl4es` is a three-line wrapper that puts gl4es's own
     gl4es glxgears
     gl4es <any GL program>
 
+Since fix 37 the wrapper isn't needed: gl4es's `libGL.so.1` comes first for
+every program ("System-wide since fix 37" below).
+
 gl4es implements the `glX*` entry points itself and translates GL to GLES, so
 it never asks the X server for GLX and fix 4 does not affect it. It picks up
 `libEGL.so` and `libGLESv2.so`, which `ldconfig` resolves to the DDK blob in
@@ -42,26 +45,59 @@ correctly, gears shaded and depth-tested, on the MATE desktop.
 This is better than bookworm, not merely equal to it. Bookworm's GLX here is
 software rendered; gl4es is not.
 
-### Per-application, not system-wide
+### System-wide since fix 37
 
-Leave it as the wrapper. Putting `/usr/lib/arm-linux-gnueabihf/gl4es` into
-`ld.so.conf` would shadow mesa's `libGL` for every process on the system, and
-GL 2.1 is not what every caller expects, and GTK4 would start trying a GL path
-through it. (GTK 4 gets no GL from the SGX either: the blob has GLES 2.0 and
-GTK 4.18 needs GLES 3.0, so it falls back to Vulkan, and lavapipe crashes it.
-Fix 34 sets `GSK_RENDERER=cairo`; `fixes.md`, fix 34.) The upstream package ships a wrapper rather than replacing
-`libGL` for exactly this reason. Wrap the programs that need GL:
+Since fix 37, gl4es's `libGL.so.1` is the one `ld.so` finds first, so a program
+that links `libGL` gets gl4es without the wrapper (`fixes.md`, fix 37, has the
+files and the commands for an older card). Before it, mesa's `libGL` came
+first and failed for every program, because fix 4 has turned GLX off. Checked
+2026-12-14 on the r8 card, with the files set up by hand as in `fixes.md`, the
+same programs run before and after:
 
-    Exec=gl4es /usr/games/something          # in a .desktop file
+| Program | Before (mesa's `libGL`) | With gl4es first |
+| --- | --- | --- |
+| `glxinfo -B`, `glxgears` | `couldn't find RGB GLX visual` | GL4ES wrapper, 2.1; `glxgears` ~830-900 FPS |
+| `glmark2` 2023.01 (`--visual-config stencil=8`) | `GLX version >= 1.3 is required` | runs; `build` 435-438 FPS (`glmark2-es2` on the blob: 437) |
+| SDL2 2.32.4 renderer, default | software, 51 fps | `opengl` through gl4es, 605 fps |
+| SDL2 `SDL_WINDOW_OPENGL` window | `GLX is not supported` | GL 2.1 context on the SGX |
+| `glmark2-es2` (GLES2, the blob directly) | 438 FPS `build` | unchanged |
+| Firefox ESR 153 | `glxtest`: `GLX extension missing` | `glxtest` sees GL4ES 2.1; starts and draws pages as before (WebGL not checked) |
+| GTK3 `GtkGLArea` (`gtk3-demo`, glarea) | no context | a context, but the demo's GLSL 1.30 shader does not compile on GL 2.1 |
+| MATE: `mate-session-check-accelerated` | `No hardware 3D support` | `GL4ES wrapper`; the session manager keeps gl4es loaded; panel, marco, caja don't load it |
+| Falkon 25.04 (Qt 6.8) | segfault, EGL 3005 | the same: Qt6 loads glvnd's `libGLX`/`libOpenGL`, never `libGL` (`qt-gles.md`) |
+| mpv 0.40 | segfault | the same. It has no GLX path: it crashes in lavapipe (Vulkan, the default) or in the blob's WSEGL from its DRM context. `--vo=xv` plays |
+| X server | loads `libglx.so` and glvnd's `libGL` even with GLX off | loads no GL library (`Disable "glx"`) |
 
-The wrapper appends gl4es's directory to `LD_LIBRARY_PATH`. A launcher that
+SDL numbers: `sdlprobe` (200 64×64 sprites per frame, 800×480, vsync off), 1.5
+GHz, SoC 73-74 °C, measured. With batching on (`SDL_RENDER_BATCHING=1`) the
+renderers compare as `opengles2` on the blob 617 fps, `opengl` through gl4es
+605, software 134. So GL through gl4es costs about 2 % against GLES2 here. SDL2
+turns batching off when a program names a driver with `SDL_RENDER_DRIVER`, and
+`opengl` then gives 284 fps and `opengles2` 302. Before fix 37 neither GL
+renderer existed: SDL loads `libGL` first, finds no GLX and gives up on GL of
+any kind, GLES2 included.
+
+The cost: `libavdevice` links `libGL.so.1`, so every ffmpeg-based program
+(`ffmpeg`, `ffplay`, mpv) loads gl4es at start. `ffmpeg -version` took 605 ms
+against 410 ms (five runs each, measured).
+
+gl4es prints `LIBGL:` lines to stderr from every GL program. `LIBGL_NOBANNER=1`
+silences them.
+
+GTK 4 does not go near this. It uses GLES through EGL and is on cairo anyway
+(fix 34). The `gl4es` wrapper still works and changes nothing now. A launcher that
 sets `LD_LIBRARY_PATH` to a bundled `lib/` holding its own `libGL.so.1` still
 gets its own.
 
+**`libgl-dev` and `libGL.so`.** A program that dlopens `libGL.so` before
+`libGL.so.1` (glmark2 does) gets glvnd's once `libgl-dev` is installed, because
+that package adds the unversioned link. The wrapper doesn't help, because
+gl4es's directory has no `libGL.so`. Fix 37 links that name to gl4es too.
+
 ### Programs that need GLX, and what to do about them
 
-A program that links `libGL.so.1` and is started without the wrapper gets
-glvnd's `libGL`. glvnd asks the X server for GLX, and fix 4 has turned GLX
+Before fix 37, a program that linked `libGL.so.1` and was started without the
+wrapper got glvnd's `libGL`. glvnd asks the X server for GLX, and fix 4 has turned GLX
 off, so there is no window at all. On bookworm the same program ran in
 software, slowly. Two kinds of program do this:
 
@@ -83,8 +119,8 @@ What it looks like, on the card (r5 release image, 2026-11-21):
 | SDL 1.2 program (Ice Field Frenzy 1.0.0.2, DBP from the repo) | `Unable to open graphics mode!` (its own message; SDL's error is `Couldn't find matching GLX visual`) |
 | plain GLX (`glxinfo`, `glxgears`) | the messages at the top of this page |
 
-**The fix is the wrapper.** For a DBP, start its launcher from a terminal with
-the wrapper in front:
+**The fix is fix 37.** On a card without it, start a DBP's launcher from a
+terminal with the wrapper in front:
 
     gl4es /usr/local/games/<Exec>
 
@@ -131,7 +167,6 @@ What does not help:
 - `SDL_VIDEO_X11_FORCE_EGL=1`. SDL2 then opens desktop GL through EGL, but
   `libEGL.so.1` is the SGX blob, which has no desktop GL:
   `SDL_CreateWindow: Could not create GLES window surface`.
-- gl4es in `ld.so.conf`, for the reasons above.
 
 ### Fullscreen crashes under gl4es that a window doesn't have
 

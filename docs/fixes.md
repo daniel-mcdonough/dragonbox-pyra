@@ -1,4 +1,4 @@
-# The thirty-six fixes, and what they actually do
+# The thirty-seven fixes, and what they actually do
 
 > **Type: reference.** How things are and why; not a procedure.
 
@@ -60,6 +60,7 @@ them out.
 | 34 | workaround | GTK 4's default GL renderer corrupts the heap on this card's EGL stack (GTK 4.18.6; cause not found) | a GTK 4 program draws with the variable unset | — |
 | 35 | package fix | `pyra-hacks`: `pyra_volumed.service` is wanted only by `sound.target`, which only udev starts; the fork's unit is wanted by `multi-user.target` too (`0.38+pyra6`) | as fix 6; prep only removes the drop-in an earlier run wrote | — |
 | 36 | project choice | — (`update-initramfs -u` rebuilds only the highest kernel version, and the stock kernel's sorts above the shipped one's) | the card stops carrying two kernels | — |
+| 37 | workaround | Xorg's GLX (fix 4), so mesa's `libGL` works again; gl4es would then be one choice among several, through the wrapper | fix 4 is dropped | — |
 
 
 ### Fix 1 — Xorg segfault at startup (SUPERSEDED, see fix 4)
@@ -2567,6 +2568,64 @@ same change, or by hand:
 (`verification-log.md`): with the line changed, `update-initramfs -u` and then
 the trigger itself (`dpkg-trigger update-initramfs`, `dpkg --triggers-only
 initramfs-tools`) each generated both initrds, both with fix 14's two hooks.
+
+## Fix 37 — every program that links `libGL` fails, and SDL2 draws in software
+
+**Symptom.** A user on the release ran `glxinfo` and got `couldn't find RGB
+GLX visual or fbconfig`, and their GL programs failed. Every program that links
+`libGL.so.1` fails the same way: `glxgears`, `glmark2` (`GLX version >= 1.3 is
+required`), an SDL2 window with `SDL_WINDOW_OPENGL` (`GLX is not supported`),
+and a DBP started without the `gl4es` wrapper. SDL2's 2D renderer fails too, so
+an SDL2 program draws in software, GLES2 included: SDL loads `libGL` first,
+finds no GLX, and gives up on GL of any kind.
+
+**Cause.** Fix 4 turns off the X server's GLX, and Debian's `libGL` (glvnd)
+has nothing to talk to without it. gl4es, already in the image, does `glX*`
+itself and draws on the SGX, but only for programs started through the
+`gl4es` wrapper.
+
+**Fix.** Prep makes gl4es's `libGL.so.1` the one `ld.so` finds first:
+
+- `/usr/local/lib/pyra-gl4es/` holds `libGL.so.1` and `libGL.so`, links to
+  `/usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1` (from `libgl-gl4es-pyra`).
+  `libGL.so` is there because glmark2 dlopens that name first, and once
+  `libgl-dev` is installed it finds glvnd's.
+- `/etc/ld.so.conf.d/02_pyra-gl4es.conf` lists the directory. `ldconfig` reads
+  the directory in name order, so it comes after the SGX blob's
+  `01_omap5-sgx-ddk-um-linux.conf` and before the multiarch directories.
+  Prep runs the image's `ldconfig` and checks the cache.
+- `/etc/X11/xorg.conf.d/21-pyra-glx-module.conf` has `Section "Module"
+  Disable "glx"`. Xorg loads its glx module even with the extension off, and
+  the module links `libGL.so.1`. Without this, gl4es and the SGX blob load into
+  the X server, which runs as root. The desktop came up either way, but nothing
+  there should load the blob. With it, Xorg maps no GL library at all.
+
+What changes, and what doesn't, is in `gl4es.md`, "System-wide". In short:
+`glxinfo`, `glxgears`, glmark2 and SDL2 programs run on the SGX, and SDL2's
+default renderer is 12× faster than before. Firefox ESR is unchanged. Qt6
+(Falkon) and mpv were broken before and stay broken (glvnd's
+`libGLX`/`libOpenGL`, and the blob's EGL). The cost: `libavdevice` links
+`libGL`, so every ffmpeg-based program loads gl4es at start, about 0.2 s
+(measured).
+
+The `gl4es` wrapper still works and is now redundant. A DBP launcher that puts
+its own `libGL.so.1` first with `LD_LIBRARY_PATH` still gets its own.
+
+On a card prepared before this fix, by hand:
+
+    sudo mkdir -p /usr/local/lib/pyra-gl4es
+    sudo ln -s /usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1 /usr/local/lib/pyra-gl4es/libGL.so.1
+    sudo ln -s /usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1 /usr/local/lib/pyra-gl4es/libGL.so
+    echo /usr/local/lib/pyra-gl4es | sudo tee /etc/ld.so.conf.d/02_pyra-gl4es.conf
+    printf 'Section "Module"\n    Disable "glx"\nEndSection\n' | sudo tee /etc/X11/xorg.conf.d/21-pyra-glx-module.conf
+    sudo ldconfig
+
+Then log out and back in, so the X server restarts without the module. To
+undo, remove the two files and run `sudo ldconfig`.
+
+**Checked** 2026-12-14 on the r8 card (`verification-log.md`), set up by hand
+as above: the program list in `gl4es.md`, X restarted with and without the
+module line, and the MATE session logged in both times.
 
 ## Fixes 6, 7 and 12 as a package
 
