@@ -160,21 +160,41 @@ and isn't resized later, so the trigger doesn't happen here at all. jedi23 was
 on buster or bullseye. Bullseye's library has the same bug (fix 21), and
 `pyra-wsegl-fdfix.sh` patches it.
 
-### The one real limitation: fbconfig matching
+### glmark2 needs `--visual-config stencil=8`
 
-Asking for a framebuffer config that does not exactly match one the driver
-offers fails, where the GLX spec says the size attributes are minimums. gl4es
-publishes 12 fbconfigs, all `RGB 888` or `RGBA 8888`, buffer size 16, depth 24,
-stencil 8. Ask for `alpha=0` or `depth=16` and you get no config at all rather
-than the next one up.
+`glmark2-es2` and `gl4es glmark2` both stop with
 
-This bites glmark2, which will not start until it is told exactly what exists:
+    Error: Failed to find suitable EGL config      (GLX FB config, under gl4es)
+    Error: Error: Couldn't get GL visual config!
+    Error: main: Could not initialize canvas
 
-    gl4es glmark2 --visual-config "red=8:green=8:blue=8:alpha=8:buffer=16:depth=24:stencil=8"
+The driver is not what refuses. glmark2 picks the config itself. It takes every
+config the driver returns and scores each against its default request: depth 1
+or more, stencil **0**. A config whose stencil wasn't asked for scores −1000, as
+does one with no depth, and glmark2 gives up unless the best score is above zero
+(`src/gl-visual-config.cpp` and `src/gl-state-egl.cpp`, glmark2 2023.01). The
+SGX has no depth-without-stencil config, because every depth-24 config also has
+stencil 8. So every config scores negative. Asking for the stencil fixes both
+builds (2026-12-14, release card, glmark2 2023.01+dfsg-2):
 
-**This is not a gl4es defect.** `glmark2-es2`, which goes straight to the DDK's
-EGL with gl4es nowhere in the picture, refuses the same loose configs and needs
-the same exact one. The strictness is in the blob.
+    glmark2-es2 --visual-config stencil=8          # SGX 544MP, build scene ~400 fps
+    gl4es glmark2 --visual-config stencil=8        # GL4ES wrapper, same
+
+`glmark2-es2` is a GLES2 program, so don't put `gl4es` in front of it. gl4es only
+translates desktop GL, and the run fails the same way with it or without it.
+
+**The blob's `eglChooseConfig` follows the spec.** An earlier version of this
+section said it matched exactly. That is wrong: a probe
+(`experiments/egl-config/`) shows that size requests are minimums. `depth 16` gets
+the two depth-24 configs, `red/green/blue 1` and `5 6 5` get the 8-bit ones, and
+only `depth 32` gets nothing, because no config has it. The blob offers 16 EGL
+configs: RGB 888 and RGBA 8888 at buffer 32 with depth 0 or 24+8, some with
+4× MSAA, for ES1, ES2 and pbuffers. A spec-conformant `eglChooseConfig` shim was
+built and tested and changed nothing, so it isn't kept.
+
+A program that asks for depth 32 through GLX under gl4es fails inside gl4es's GLX
+visual matching, not in EGL. gl4es itself asks EGL for depth 24. The SDL preload
+under "Programs that need GLX" is the cure for that case.
 
 Older gl4es made it worse: with gl4es 1.1.5, DuckStation logged
 `EGL_BAD_ATTRIBUTE` and `No EGL configs found` and failed to start, and Stunt

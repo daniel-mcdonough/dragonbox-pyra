@@ -4615,3 +4615,21 @@ The release card (R99 build, kernel r5 in `l5`), now the only trixie card.
 - **Undervolt:** `pyra-undervolt.service` installed and enabled; on both r5 (`l5`, the PC-built module, loads
   with a taint warning) and `-sched` (`l6`, its own signed build) it applied 750/870, 1000/1030 and 1500/1220 mV,
   read back on `smps123`.
+
+## 2026-12-14 — glmark2's "Failed to find suitable EGL config" (R150)
+
+Release card, kernel `5.6.19-m4-kbdled-sched`, glmark2 2023.01+dfsg-2 (`glmark2-x11`, `glmark2-es2-x11`
+installed for the test), `DISPLAY=:0` over ssh.
+
+| Command | Result |
+| --- | --- |
+| `glmark2-es2` | `Failed to find suitable EGL config` |
+| `gl4es glmark2-es2` | same (gl4es plays no part in a GLES2 program) |
+| `glmark2-es2 --visual-config stencil=8` | SGX 544MP, `build` 399 fps |
+| `gl4es glmark2 --visual-config stencil=8` | GL4ES wrapper, `build` 392 fps |
+| `glmark2-es2 --visual-config depth=24`, `alpha=8`, `buffer=32`, `red=8:green=8:blue=8`, `samples=0` | fail |
+
+The blob's `eglChooseConfig` treats size requests as minimums (`experiments/egl-config/`). glmark2's own
+scorer rejects every config, because each depth-24 config carries an unrequested stencil 8. A
+spec-conformant `eglChooseConfig` shim in front of the blob changed nothing and was dropped. gl4es lowers a
+depth-32 GLX request to depth 24 before it calls EGL. `docs/gl4es.md` has the corrected section.
