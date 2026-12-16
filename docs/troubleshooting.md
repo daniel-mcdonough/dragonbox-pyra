@@ -2134,6 +2134,16 @@ with no other renderer than Vulkan cannot run on this card. To make Vulkan
 programs fail cleanly ("no device") instead of crashing, run them with
 `VK_DRIVER_FILES=/nonexistent`.
 
+## mpv crashes (`Segmentation fault`) on every video
+
+mpv's default output tries Vulkan (lavapipe, above) and then the SGX blob's
+EGL, and crashes in either. Fix 38 makes prep install `/etc/mpv/mpv.conf` with
+`vo=sdl`, which draws on the SGX through gl4es. A card prepared before fix 38
+has no such file: `printf 'vo=sdl\nao=pulse,\n' | sudo tee /etc/mpv/mpv.conf`, or
+`mpv --vo=sdl FILE` once. A `vo=` line in `~/.config/mpv/mpv.conf` overrides it,
+so check there if it still crashes. `--vo=xv` plays too but with red and blue
+swapped (`gl4es.md`, "mpv").
+
 ## The volume wheel does nothing after `systemctl rescue`
 
 pyra-sound's wheel bar doesn't move, but sound plays and the icon works. Rescue

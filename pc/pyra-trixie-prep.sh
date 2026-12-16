@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apply the thirty-seven known fixes to a freshly-written Debian 13 (trixie) Pyra SD card.
+# Apply the thirty-eight known fixes to a freshly-written Debian 13 (trixie) Pyra SD card.
 # Run against the MOUNTED rootfs partition, with the boot partition mounted at
 # its /boot, before the card's first boot.
 #
@@ -306,6 +306,8 @@ done
 for f in etc/ld.so.conf.d/02_pyra-gl4es.conf etc/X11/xorg.conf.d/21-pyra-glx-module.conf; do
     [[ -r $PAYLOADS/$f ]] || die "fix37: $(basename "$f") not found (looked in $PAYLOADS)"
 done
+# Fix 38's mpv default.
+[[ -r $PAYLOADS/etc/mpv/mpv.conf ]] || die "fix38: mpv.conf not found (looked in $PAYLOADS)"
 # Hiding the ukui agent is only safe with MATE's own agent there to take over,
 # and the flag the snippet adds must be one this mate-session knows.
 [[ -r $ROOT/etc/xdg/autostart/polkit-mate-authentication-agent-1.desktop ]] ||
@@ -2982,6 +2984,25 @@ else
             die "fix37: after ldconfig the cache's libGL.so.1 is $(gl_first libGL.so.1), not gl4es"
         ok "fix37: ran ldconfig; libGL.so.1 is gl4es"
     fi
+fi
+
+# ---------------------------------------------------------------------- fix 38
+#
+# mpv is not in the image, but a user who installs it gets a player that
+# segfaults on every file: its default output dies in lavapipe (Vulkan), and
+# its EGL contexts die in the SGX blob or are refused by it. Its SDL output
+# draws through gl4es (fix 37) on the SGX and plays 720p H.264 (0-9 of 600
+# frames dropped); Xv plays too but swaps red and blue (development log §R155, gl4es.md "mpv").
+# The vendor's mpv package ships only encoding-profiles.conf in /etc/mpv, so
+# this file is no conffile of its, and ~/.config/mpv/mpv.conf overrides it.
+
+MPV_CONF=etc/mpv/mpv.conf
+if [[ -e $ROOT/$MPV_CONF ]] && cmp -s "$PAYLOADS/$MPV_CONF" "$ROOT/$MPV_CONF"; then
+    ok "fix38: /$MPV_CONF already up to date"
+else
+    VERB=$([[ -e $ROOT/$MPV_CONF ]] && echo updated || echo installed)
+    install -D -m 0644 -o 0 -g 0 "$PAYLOADS/$MPV_CONF" "$ROOT/$MPV_CONF"
+    ok "fix38: $VERB /$MPV_CONF (vo=sdl)"
 fi
 
 # ------------------------------------------------------------------- release

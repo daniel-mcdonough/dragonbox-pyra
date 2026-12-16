@@ -4700,3 +4700,27 @@ Card: the r8 release card with fix 37's files by hand (R149), booting `5.6.19-m4
   downloaded): libc-bin's trigger ran, the links stayed, the cache still gives gl4es first.
 - The helpers' other changes (developer tools, the lockup-capture sysctl, the `pyra-cpu-pin` sudoers rule) were
   removed again and the two sysctls put back. The `apt-get update` left package lists on the card.
+
+## 2026-12-15 — mpv's default output, fix 38 (R155)
+
+Card: the r8 release card (fix 37 by the helpers), booting `5.6.19-m4-kbdled-sched` from `l6`; `mpv`
+0.40.0-3+deb13u1 installed for R149. Test clip: 30 s, 1280×720, 30 fps, H.264 + AAC, made on the Pyra with
+`ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine -t 30 -c:v libx264 -preset veryfast`.
+
+- **The package's `/etc/mpv`:** `encoding-profiles.conf` only (`dpkg -L mpv`), so a prep `mpv.conf` is no conffile.
+- **Each output, `--no-config`, `DISPLAY=:0` over ssh:** default `gpu`: segfault (`Failed initializing vulkan
+  device`); `--gpu-context=drm`: segfault; `--gpu-context=x11egl` (`gpu` and `gpu-next`): `Failed to setup EGL`,
+  exits; `--vo=drm`: no DRM master; `xv`, `x11`, `sdl`: play. `mpv --gpu-context=help` lists no GLX context.
+- **CPU, 20 s fullscreen, `/proc/<pid>/stat`, two runs, 1.125-1.5 GHz, SoC 70-80 °C:** `xv` mpv 15.4 s, Xorg
+  1.9-2.0 s; `sdl` 17.6-17.9 s, Xorg 0.44 s; `x11` 32.9-33.9 s, Xorg 0.89 s. Dropped frames of 600: `xv` 0, `sdl` 0,
+  `x11` 517. `xv` with `--vf=format=uyvy422`: 98 s, 242 dropped.
+- **Colors** (`xwd` of a paused frame at 5 s against ffmpeg's own frame): `sdl` right; `xv` red↔blue,
+  yellow↔cyan; `xv` with UYVY right.
+- **`/etc/mpv/mpv.conf` (`vo=sdl`, `ao=pulse,`) installed by hand, then `gio launch` of `mpv.desktop` with the
+  clip, in `mate-panel`'s environment:** mpv played in a window with the right colors, mapped `libSDL2` and the
+  blob's `libpvrDRI3WSEGL`, had a PulseAudio sink input, used 7.9 s of CPU in 10 s. With the file and no
+  options: 9 dropped windowed, 7 fullscreen, at a 1.25 GHz thermal cap, SoC 73 °C; `current-vo` `sdl`,
+  `current-ao` `pulse`.
+- **Release check** with the fix 38 line: `PASS  fix38: /etc/mpv/mpv.conf sets vo=sdl`; 51 passed, 1 failed
+  (`default entry is l6`, expected).
+- Not run: the helpers (they are all-or-nothing on this card, R154), the prep selftest (needs root on the PC).

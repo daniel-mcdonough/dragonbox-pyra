@@ -10,7 +10,7 @@
 # repository, it is unpacked from the vendor .7z (archive checked too). Runs on
 # a COPY, so the image itself stays pristine for the next run. Snapshots the whole rootfs before and after, so an unexpected write
 # anywhere in the tree cannot go unnoticed. Then runs the prep script, asserts
-# the end state of fixes 1 to 37 (fix 2 with --set-password and
+# the end state of fixes 1 to 38 (fix 2 with --set-password and
 # --ssh-key, fix 14 with --grow-on-boot), runs it a second time and requires the
 # filesystem to be unchanged, checks that fix 23 keeps a card's own host keys
 # and machine-id (and removes a vendor key mixed in with them), checks that a missing fix 5 payload and an
@@ -1660,6 +1660,12 @@ got=$(in_chroot /lib/ld-linux-armhf.so.3 --list /usr/libexec/mate-session-check-
 got=$(in_chroot /sbin/ldconfig -p 2>/dev/null | awk '$1=="libGL.so"{print $NF; exit}')
 [[ $got == /usr/local/lib/pyra-gl4es/libGL.so ]] && p "fix37: the cache's first libGL.so is gl4es" || f "fix37: the cache's first libGL.so is '$got'"
 
+i "assert fix 38 — mpv's default output is SDL"
+M=$MNT/etc/mpv/mpv.conf
+cmp -s "$PAYLOADS/etc/mpv/mpv.conf" "$M" && [[ $(stat -c '%a %u:%g' "$M") == "644 0:0" ]] \
+    && p "fix38: /etc/mpv/mpv.conf is the payload, 644 root:root" || f "fix38: /etc/mpv/mpv.conf differs from the payload or is not 644 root:root"
+grep -qx 'vo=sdl' "$M" && p "fix38: mpv.conf sets vo=sdl" || f "fix38: mpv.conf has no vo=sdl line"
+
 ########################################################################
 i "run 2 — idempotency"
 ########################################################################
@@ -1744,6 +1750,8 @@ grep -qF "fix36: update-initramfs already rebuilds every kernel's initrd" "$OUT/
     && p "run 2 reported fix36's setting already in place" || f "run 2 did not report fix36's setting in place"
 [[ $(grep -cE 'fix37: .*already (links gl4es|up to date|puts gl4es first)' "$OUT/prep-run2.log") -eq 5 ]] \
     && p "run 2 found fix37's two links, two files and the cache in place" || f "run 2 did not find all of fix37's links, files and cache in place"
+grep -qF 'fix38: /etc/mpv/mpv.conf already up to date' "$OUT/prep-run2.log" \
+    && p "run 2 found fix38's mpv.conf in place" || f "run 2 did not find fix38's mpv.conf in place"
 for m in 'is already diverted' 'already fixed' 'already carries the Fn fragment' 'already has the Fn keys'; do
     grep -F 'fix28: ' "$OUT/prep-run2.log" | grep -qF "$m" \
         && p "run 2 reported fix28's '$m'" || f "run 2 did not report fix28's '$m'"

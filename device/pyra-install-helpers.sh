@@ -40,6 +40,7 @@
 # Fix 36 is one line in initramfs-tools' own conffile, edited as prep edits it.
 # Fix 37's two files are in the map; its two links to gl4es's libGL are made
 # here as prep makes them, and ldconfig is run.
+# Fix 38's mpv.conf is in the map.
 #
 # Every step is idempotent. Run it again after a `git pull`.
 #
@@ -115,6 +116,7 @@ etc/initramfs-tools/scripts/init-top/pyra-fw-nofallback /etc/initramfs-tools/scr
 etc/initramfs-tools/scripts/init-top/pyra-settle-nudge  /etc/initramfs-tools/scripts/init-top 0755
 etc/ld.so.conf.d/02_pyra-gl4es.conf /etc/ld.so.conf.d                  0644
 etc/X11/xorg.conf.d/21-pyra-glx-module.conf /etc/X11/xorg.conf.d       0644
+etc/mpv/mpv.conf                    /etc/mpv                           0644
 "
 
 # The init-top hooks in the map above. Copying one changes no initrd, so each
@@ -568,6 +570,8 @@ and update_initramfs=all, so an apt upgrade rebuilds every one of them.
 
 gl4es is the libGL every program loads (fix 37), and the X server loads none
 from its next start on.
+
+mpv, once installed, draws with its SDL output (fix 38); its default crashes.
 
 The two benchmarks are installed as source, in /usr/local/src/pyra, because
 both link against Xlib and this image does not ship libx11-dev:

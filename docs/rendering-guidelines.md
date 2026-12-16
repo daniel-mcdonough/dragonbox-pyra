@@ -215,7 +215,7 @@ The fix is in the open-source library, not in your renderer: `improvements.md`
 
 ### 1.7 Video: Xv runs on the GC320, not the SGX
 
-Read from the X driver's source on 2026-11-01; not yet run on the device.
+Read from the X driver's source on 2026-11-01; run with mpv on 2026-12-15 (`gl4es.md`, "mpv").
 
 The X driver this project builds (`xserver-xorg-video-armsoc-omap5` 0.6) has
 an Xv adaptor, **"ARMSOC Textured Video"** (`armsoc_xv.c`). It does not use the
@@ -227,8 +227,11 @@ sinc kernel. The CPU does neither.
   hardware as YV12. Unless the U and V planes are swapped on the way, that
   gives a blue or red tint, and a 2021 forum user saw "the XV decoder made
   everything have a blue tint" on buster
-  (https://pyra-handheld.com/boards/posts/1688810/). On the first run, test
-  `mpv --vo=xv` with both an I420 and a YV12 source.
+  (https://pyra-handheld.com/boards/posts/1688810/). **Confirmed 2026-12-15:**
+  `mpv --vo=xv` on a `yuv420p` H.264 clip shows red as blue and yellow as cyan
+  (U and V swapped); the same clip converted to UYVY (`--vf=format=uyvy422`)
+  has the right colors, so the fault is in the planar path. Not yet found in
+  the source which of YV12 and I420 mpv picks or where the swap happens.
 - **NV12 is commented out** in both `armsoc_xv.c` and `Viv2DGetFormats`. The
   GC320's register file defines `DE_FORMAT_NV12` (`viv2d/state_2d.xml.h`), so
   the hardware should take it. Enabling it means adding the format and setting
@@ -240,8 +243,10 @@ sinc kernel. The CPU does neither.
   the landscape desktop, and the TILER rotates that like everything else (§1.1).
 
 For a player this means `mpv --vo=xv` puts conversion and scaling on the GC320,
-leaving the A15s only the decode and one copy. Whether that beats mpv's default
-output on CPU load and power is unmeasured. Check that the adaptor is there
+leaving the A15s only the decode and one copy. Measured against mpv's SDL
+output (gl4es on the SGX, fix 38's default) on 720p H.264, the two cost about
+the same CPU (17 s and 18 s for 20 s of video, `gl4es.md`, "mpv"); power is
+unmeasured. mpv's default `gpu` output crashes here. Check that the adaptor is there
 with:
 
     xvinfo | grep -A3 "Textured Video"

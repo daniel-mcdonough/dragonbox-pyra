@@ -944,15 +944,17 @@ already builds and runs. The SGX route depends on one fact about a closed
 driver.
 
 **Weigh it against software decode.** Two A15s at 1.5 GHz decode 720p H.264,
-the panel's native resolution, in software with FFmpeg's NEON paths. That is
-unmeasured on this unit but well inside what the core does elsewhere, and it
-works under X today. Hardware decode would buy battery life and 1080p
+the panel's native resolution, in software with FFmpeg's NEON paths, under X
+today: measured 2026-12-15, a 720p30 test clip played with no dropped frames
+at 1.5 GHz, mpv using about 0.9 of a core with its SDL output (`gl4es.md`,
+"mpv"; a test pattern, so real footage may cost more). Hardware decode would buy battery life and 1080p
 headroom, but only for H.264, MPEG-2/4 and VC-1 content, and only outside X
 until one of the window routes above exists. Most web video is now VP9 or AV1,
 which the IVA-HD cannot touch. **Measure software decode first** with
 `mpv --hwdec=no` on a 720p H.264 file, reading CPU load and `bq27421` current,
-once with mpv's default output and once with `--vo=xv`, which moves conversion
-and scaling onto the GC320. Only if both disappoint is this project worth
+once with `--vo=sdl` (fix 38's default; mpv's own default crashes) and once with
+`--vo=xv`, which moves conversion and scaling onto the GC320. CPU load is done
+(the two are about equal); real footage and the current are not. Only if both disappoint is this project worth
 starting.
 
 ### Option 2: bare metal — done, and it works

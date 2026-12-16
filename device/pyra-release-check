@@ -313,6 +313,9 @@ else
     fail "fix37: the X server (pid $xp) maps $xl (started before the glx module was disabled? log out and in)"
 fi
 
+head_ "mpv's default output (fix 38)"
+grep -qx 'vo=sdl' /etc/mpv/mpv.conf 2>/dev/null && pass "fix38: /etc/mpv/mpv.conf sets vo=sdl" || fail "fix38: no vo=sdl line in /etc/mpv/mpv.conf"
+
 head_ "Changes made on this card, not by prep"
 if have_root; then
     nop=$(asroot grep -hE '^[^#]*NOPASSWD: *ALL *$' /etc/sudoers /etc/sudoers.d/* 2>/dev/null)

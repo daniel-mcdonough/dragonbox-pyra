@@ -1,4 +1,4 @@
-# The thirty-seven fixes, and what they actually do
+# The thirty-eight fixes, and what they actually do
 
 > **Type: reference.** How things are and why; not a procedure.
 
@@ -61,6 +61,7 @@ them out.
 | 35 | package fix | `pyra-hacks`: `pyra_volumed.service` is wanted only by `sound.target`, which only udev starts; the fork's unit is wanted by `multi-user.target` too (`0.38+pyra6`) | as fix 6; prep only removes the drop-in an earlier run wrote | — |
 | 36 | project choice | — (`update-initramfs -u` rebuilds only the highest kernel version, and the stock kernel's sorts above the shipped one's) | the card stops carrying two kernels | — |
 | 37 | workaround | Xorg's GLX (fix 4), so mesa's `libGL` works again; gl4es would then be one choice among several, through the wrapper | fix 4 is dropped | — |
+| 38 | workaround | mpv's GPU output needs a working Vulkan or EGL-on-X11 path; neither exists here (lavapipe crashes on armhf, the SGX blob's EGL refuses X11 or crashes from mpv's DRM context) | `mpv --no-config` plays without crashing | — |
 
 
 ### Fix 1 — Xorg segfault at startup (SUPERSEDED, see fix 4)
@@ -2616,7 +2617,7 @@ itself and draws on the SGX, but only for programs started through the
 What changes, and what doesn't, is in `gl4es.md`, "System-wide". In short:
 `glxinfo`, `glxgears`, glmark2 and SDL2 programs run on the SGX, and SDL2's
 default renderer is 12× faster than before. Firefox ESR is unchanged. Qt6
-(Falkon) and mpv were broken before and stay broken (glvnd's
+(Falkon) and mpv were broken before and stay broken (mpv: fix 38) (glvnd's
 `libGLX`/`libOpenGL`, and the blob's EGL). The cost: `libavdevice` links
 `libGL`, so every ffmpeg-based program loads gl4es at start, about 0.2 s
 (measured).
@@ -2649,6 +2650,51 @@ undo, remove the two files and run `sudo ldconfig`.
 **Checked** 2026-12-14 on the r8 card (`verification-log.md`), set up by hand
 as above: the program list in `gl4es.md`, X restarted with and without the
 module line, and the MATE session logged in both times.
+
+## Fix 38 — mpv segfaults on every file
+
+**Symptom.** `mpv` (0.40, `apt install mpv`) crashes with a segmentation fault
+on any video, from a terminal or from the MATE menu.
+
+**Cause.** Its default output, `gpu` with the `auto` context, tries Vulkan
+first and crashes in lavapipe, Mesa's software Vulkan, which also crashes
+GTK 4 on armhf (fix 34). Forced to OpenGL it takes its DRM/GBM context and
+crashes in the SGX blob's `libpvrDRI3WSEGL` (`XGetXCBConnection`); the
+`x11egl` context is refused by the blob before that. mpv 0.40 has no GLX
+context, so gl4es (fix 37) can't help the `gpu` output. None of these is
+caused by gl4es: the crashes are the same with the vendor's `ld.so` cache.
+
+**Fix.** Prep installs `/etc/mpv/mpv.conf` (`device/etc/mpv/mpv.conf`):
+
+    vo=sdl
+    ao=pulse,
+
+The SDL output uses SDL2's default renderer, which since fix 37 is `opengl`
+through gl4es, so the SGX converts YUV to RGB and scales. `ao=pulse,` only skips
+mpv's PipeWire attempt and its `can't load config client.conf` error; the comma
+lets it fall back. mpv isn't in the image, so on most cards the file waits for a
+package that may never come. The vendor's mpv package puts only
+`encoding-profiles.conf` in `/etc/mpv`, so this file is no conffile of its and
+an install or upgrade leaves it alone. `~/.config/mpv/mpv.conf` overrides it,
+and `--vo=` on the command line overrides both.
+
+**Why not Xv.** `--vo=xv` plays too, on the X driver's GC320 path
+(`rendering-guidelines.md` §1.7), and costs about the same CPU, but it shows
+red as blue: the driver swaps the U and V planes. Converting to UYVY first
+fixes the colors but drops 242 of 600 frames. The other outputs: `x11`
+plays in software and drops most frames; `drm` needs the display to itself.
+Numbers in `gl4es.md`, "mpv".
+
+On a card prepared before this fix, `sudo ./pyra-install-helpers.sh` installs
+the file, or by hand:
+
+    printf 'vo=sdl\nao=pulse,\n' | sudo tee /etc/mpv/mpv.conf
+
+`pyra-release-check` checks the `vo=sdl` line.
+
+**Checked** 2026-12-15 on the r8 card (`verification-log.md`): mpv started from
+its desktop entry (`mpv --player-operation-mode=pseudo-gui`) in the MATE session
+played a 720p H.264 clip in a window with the right colors and sound.
 
 ## Fixes 6, 7 and 12 as a package
 

@@ -65,7 +65,7 @@ same programs run before and after:
 | GTK3 `GtkGLArea` (`gtk3-demo`, glarea) | no context | a context, but the demo's GLSL 1.30 shader does not compile on GL 2.1 |
 | MATE: `mate-session-check-accelerated` | `No hardware 3D support` | `GL4ES wrapper`; the session manager keeps gl4es loaded; panel, marco, caja don't load it |
 | Falkon 25.04 (Qt 6.8) | segfault, EGL 3005 | the same: Qt6 loads glvnd's `libGLX`/`libOpenGL`, never `libGL` (`qt-gles.md`) |
-| mpv 0.40 | segfault | the same. It has no GLX path: it crashes in lavapipe (Vulkan, the default) or in the blob's WSEGL from its DRM context. `--vo=xv` plays |
+| mpv 0.40 | segfault | the same. It has no GLX path: it crashes in lavapipe (Vulkan, the default) or in the blob's WSEGL from its DRM context. `--vo=sdl` plays on the SGX through gl4es (fix 38, below) |
 | X server | loads `libglx.so` and glvnd's `libGL` even with GLX off | loads no GL library (`Disable "glx"`) |
 
 SDL numbers: `sdlprobe` (200 64×64 sprites per frame, 800×480, vsync off), 1.5
@@ -93,6 +93,39 @@ gets its own.
 `libGL.so.1` (glmark2 does) gets glvnd's once `libgl-dev` is installed, because
 that package adds the unversioned link. The wrapper doesn't help, because
 gl4es's directory has no `libGL.so`. Fix 37 links that name to gl4es too.
+
+### mpv
+
+mpv 0.40's `gpu` and `gpu-next` outputs can't run here. The `auto` context
+tries Vulkan and crashes in lavapipe; `--gpu-context=drm` crashes in the blob's
+`libpvrDRI3WSEGL` (`XGetXCBConnection`); `x11egl` is refused by the blob
+(`Failed to setup EGL`). This mpv build lists no GLX context, so gl4es can't
+serve it. Its SDL output can: SDL2's renderer is `opengl` through gl4es, on the
+SGX (`[vo/sdl] Using opengl` in `mpv -v`). Fix 38 makes it the default in
+`/etc/mpv/mpv.conf`.
+
+Measured 2026-12-15 on the r8 card (`5.6.19-m4-kbdled-sched`), a 30 s
+1280×720 30 fps H.264 test clip made with ffmpeg's `testsrc2`, software decode,
+fullscreen, 20 s of playback, CPU time from `/proc/<pid>/stat`, SoC 70-80 °C:
+
+| Output | mpv CPU (s) | Xorg CPU (s) | Dropped of 600 | Colors |
+| --- | --- | --- | --- | --- |
+| `sdl` (gl4es, SGX) | 17.6-17.9 | 0.44 | 0 at 1.5 GHz; 7-9 windowed or fullscreen at a 1.25 GHz thermal cap | right |
+| `xv` (GC320) | 15.4 | 1.9-2.0 | 0 | red and blue swapped |
+| `xv` with `--vf=format=uyvy422` | 98 | 1.3 | 242 | right |
+| `x11` (software) | 32.9-33.9 | 0.89 | 517 | right |
+| `gpu`, `gpu-next` (any context), `drm` | crash or refused | | | |
+
+So `sdl` and `xv` cost about the same, 18 s against 17 s of CPU for 20 s of
+video, and only `sdl` shows the right colors. The Xv adaptor lists UYVY, YUY2,
+YV12 and I420; mpv sends a planar format for `yuv420p`, and the driver swaps
+the chroma planes on that path (`rendering-guidelines.md` §1.7). The packed
+UYVY path has the right colors, but mpv's conversion to it costs more than the
+decode. Battery current was not measured. 1080p was not tried.
+
+`mpv` prints `[vo/sdl] Warning: this legacy VO has bad performance` on every
+start; on this card it is the output that works. The `LIBGL:` lines on stderr
+come from gl4es (`LIBGL_NOBANNER=1` silences them).
 
 ### Programs that need GLX, and what to do about them
 
