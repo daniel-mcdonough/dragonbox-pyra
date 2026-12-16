@@ -453,6 +453,13 @@ else:
 A kernel the module was not built for never loads it, so it is stock too. If the fault goes away at stock
 voltage, drop that point.
 
+Seen once, 2026-12-16 (development log R151), with the finder's kept points (250 MHz 680 mV, 500 MHz 780 mV,
+750 MHz 880 mV, 1000 MHz 980 mV) on `5.6.19-m4-kbdled-sched`: a browser benchmark (Falkon, then a
+second Falkon start on the same page) froze the machine within about two minutes. Ssh and ping on both links
+were dead, and only a long press on the power button got it back. The journal stopped before the freeze. After
+`sudo pyra-undervolt off`, the same nine runs and seven more Falkon starts all passed. One freeze doesn't prove
+the undervolt caused it, but it is where to look first.
+
 ---
 
 ## Solved: the load average that sat at ~2

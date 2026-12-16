@@ -217,7 +217,8 @@ What works is turning Qt's GL off. Then WebEngine and Qt Quick draw in software:
     QT_XCB_GL_INTEGRATION=none QT_QUICK_BACKEND=software \
       QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu falkon
 
-Falkon then opens and renders pages. It logs `neither GLX nor EGL are enabled`
+Falkon then opens and renders pages (speed, memory and why prep doesn't
+ship this: `browsers.md`, "Falkon"). It logs `neither GLX nor EGL are enabled`
 a few times, and the message is harmless. A Qt6 program on the SGX would need a
 GLES build of Qt6, which Debian doesn't ship for armhf.
 

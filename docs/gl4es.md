@@ -64,7 +64,7 @@ same programs run before and after:
 | Firefox ESR 153 | `glxtest`: `GLX extension missing` | `glxtest` sees GL4ES 2.1; starts and draws pages as before (WebGL not checked) |
 | GTK3 `GtkGLArea` (`gtk3-demo`, glarea) | no context | a context, but the demo's GLSL 1.30 shader does not compile on GL 2.1 |
 | MATE: `mate-session-check-accelerated` | `No hardware 3D support` | `GL4ES wrapper`; the session manager keeps gl4es loaded; panel, marco, caja don't load it |
-| Falkon 25.04 (Qt 6.8) | segfault, EGL 3005 | the same: Qt6 loads glvnd's `libGLX`/`libOpenGL`, never `libGL` (`qt-gles.md`) |
+| Falkon 25.04 (Qt 6.8) | segfault, EGL 3005 | the same: Qt6 loads glvnd's `libGLX`/`libOpenGL`, never `libGL` (`qt-gles.md`); runs in software with Qt's GL off (`browsers.md`, "Falkon") |
 | mpv 0.40 | segfault | the same. It has no GLX path: it crashes in lavapipe (Vulkan, the default) or in the blob's WSEGL from its DRM context. `--vo=sdl` plays on the SGX through gl4es (fix 38, below) |
 | GLU 9.0.2 (`experiments/glu` probe) | no context | draws when the program links `libGL`; if it dlopens `libGL` instead, GLU's calls are lost and `gluBuild2DMipmaps` segfaults ("GLU", below) |
 | X server | loads `libglx.so` and glvnd's `libGL` even with GLX off | loads no GL library (`Disable "glx"`) |

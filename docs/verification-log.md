@@ -4744,3 +4744,34 @@ with gcc, run over ssh with `DISPLAY=:0 LIBGL_NOBANNER=1`. All three tests print
 - **A `libGLU.so.1` copy whose `NEEDED` reads `libGL.so.1`** (string overwritten in `.dynstr` on the PC), from
   `LD_LIBRARY_PATH`: PASS in the dlopen (both flags) and linked builds. Not installed.
 - `apt-cache rdepends --installed libglu1-mesa`: only `xorg`; no binary in `/usr/bin` or `/usr/games` links it.
+
+## 2026-12-16 — Falkon measured against Firefox ESR (R151)
+
+Card: the r8 release card, booting `5.6.19-m4-kbdled-sched` from `l6`, 1.5 GHz ceiling, `ondemand`; `falkon`
+25.04.1-1 (`libqt6webenginecore6` 6.8.2+dfsg-4), `firefox-esr` 153.8.0esr-1~deb13u1. Page: English Wikipedia
+"OMAP", live over WiFi and as a `wget -p -k -E` copy (432 KB). A Python script on the card polled `/proc` every
+0.25 s (CPU over the tree 60-90 s after launch, `smaps_rollup` at 90 s, `xwd -root` at 90 s), as in R98/R120.
+
+- **First attempt, with `pyra-undervolt` active (the finder's kept points):** Falkon's cold run finished, and
+  the machine froze during the second run: no ssh, no ping on either link (the serial console wasn't being logged).
+  Long press to recover. The previous boot's journal ends 02:19:21, during the first run. All later runs used stock voltages
+  (`systemctl stop pyra-undervolt`), with `kernel.softlockup_panic=1 kernel.panic=10` set for the run and
+  reset afterwards, and the serial console logged on the PC. No freeze.
+- **Falkon with `QT_XCB_GL_INTEGRATION=none QT_QUICK_BACKEND=software QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`:**
+  every screenshot shows the page drawn (live and local). Window, from an `xwininfo -root -tree` trace at 0.1 s
+  (the WM frame): 12.7 s after dropping caches with empty XDG dirs, then 5.3, 5.5, 4.7 s. PSS / RSS at 90 s,
+  one tab: 297 / 437 MiB cold, 312 / 521 and 281 / 417 MiB warm. CPU 60-90 s: 20.2 % cold, 20.6 and 62.0 % warm.
+  The batch runs' warm figures (321-332 MiB PSS) had 2-4 tabs that session restore brought back after SIGTERM,
+  and their window times (0.3-0.6 s) were Qt's 3x3 selection-owner window, so neither is used.
+- **Plain `falkon`:** exit SIGSEGV (EGL 3005), as on 2026-12-12.
+- **Firefox ESR, same session:** window 15.9 s cold, 4.6 / 4.7 / 4.6 s warm (live, live, local). PSS / RSS:
+  556 / 1241 MiB cold, 465 / 1051, 462 / 1047, 439 / 1022 MiB warm. CPU 60-90 s: 145.3 % cold, 76.4, 20.2,
+  61.3 % warm. Never settled.
+- **The menu-entry copy** (`browsers.md`, "Falkon"): `desktop-file-validate` clean; `gio launch` on it opened
+  Falkon on the page. Removed afterwards.
+- **Updates:** `apt-cache policy` shows `libqt6webenginecore6` only from `trixie/main`, with `trixie-security` and
+  `trixie-updates` in the sources; `firefox-esr` comes from `trixie-security`. `debian-security-support`
+  13+2026.01.04 lists `qtwebengine-opensource-src` (Qt5) as limited; `qt6-webengine` isn't listed.
+
+Card restored: `pyra-undervolt` active again, both sysctls back to 0, profiles moved back, test files removed.
+Falkon and Firefox ESR stay installed, as they were.

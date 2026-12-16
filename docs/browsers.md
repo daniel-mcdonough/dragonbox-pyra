@@ -3,12 +3,13 @@
 > **Type: reference.** What was measured, and what to install.
 
 Measured 2026-11-23 on a card made with `--release` (kernel `5.6.19-m4-kbdled`,
-CPU ceiling 1.5 GHz, `ondemand` governor, 4 GB, no swap). Recorded in the development log, R98.
+CPU ceiling 1.5 GHz, `ondemand` governor, 4 GB, no swap). Recorded in the development log, R98. Falkon was measured on 2026-12-16 (R151).
 
 **Use Firefox ESR:** `sudo apt install firefox-esr`. It is the only full browser
-in trixie's armhf archive that renders on this card. NetSurf is a light second
+in trixie's armhf archive that renders on this card as installed and gets security updates. NetSurf is a light second
 choice for pages that need little JavaScript. Chromium and Epiphany both start
-and then fail. Dillo runs but shows a blank page on a modern site.
+and then fail. Falkon runs only with Qt's GL turned off, and its engine
+gets no security updates (see "Falkon"). Dillo runs but shows a blank page on a modern site.
 
 A prepared card ships no browser and no `x-www-browser` alternative. Installing
 `firefox-esr` sets both.
@@ -36,6 +37,7 @@ started with the page URL on the command line, on the MATE desktop.
 | --- | --- | --- | --- | --- | --- |
 | `firefox-esr` 153.7.0esr | **Renders both pages correctly** | 15.0 s / 4.6–5.1 s | never (see below) | 437–447 MiB | ~1.0 GiB |
 | Pyrafox 160.0.1-pyra (DBP, not Debian) | **Renders the live page correctly** | 15.2 s / 3.1 s | not measured | 473 MiB | ~1.0 GiB |
+| `falkon` 25.04.1 (Qt 6.8.2 WebEngine), with the software-mode env | **Renders both pages correctly**; without the env it crashes at start | 12.7 s / 4.7–5.6 s | never | 281–312 MiB | 417–521 MiB |
 | `netsurf-gtk` 3.11 | Renders both; simplified layout, little JS | 1.6 s / 0.6 s | 4.4 s | 43 MiB | 69 MiB |
 | `dillo` 3.0.5 | **Fails:** window opens, page area stays blank on both copies | 1.0 s / 0.6 s | 0.7–0.8 s | 12 MiB | 19 MiB |
 | `epiphany-browser` 48.5 | **Fails:** aborts at start, no window | — | — | — | — |
@@ -104,6 +106,70 @@ SQLite, and every library it needs resolves on trixie. Start it from the menu
   you download the new `.dbp` yourself. Four builds were published between
   2026-09-10 and 2026-11-23.
 
+### Falkon
+
+Measured 2026-12-16 on the r8 release card (kernel `5.6.19-m4-kbdled-sched`,
+stock CPU voltages, the other settings as above), with Firefox ESR
+153.8.0esr measured again in the same session for comparison. Development log R151.
+
+Falkon 25.04.1 (`sudo apt install falkon`, Qt 6.8.2 WebEngine) crashes at start
+as installed: trixie's armhf Qt6 asks EGL for desktop GL, and the SGX has only
+GLES (`qt-gles.md`, "Qt6 is the desktop GL build"). With Qt's GL turned off it
+runs and draws in software:
+
+    QT_XCB_GL_INTEGRATION=none QT_QUICK_BACKEND=software \
+      QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu falkon
+
+- **It renders.** The live page and the local copy both drew completely, in
+  every run with the env. Without it, it segfaults before the window draws.
+- **It starts faster cold and uses less memory.** Window 12.7 s cold against
+  Firefox ESR's 15.9 s that session; warm 4.7–5.6 s against 4.6–4.7 s. One tab
+  takes 281–312 MiB PSS warm (two runs) and 297 MiB cold; Firefox ESR took
+  439–465 MiB warm and 556 MiB cold. The live page's title appeared within
+  4 s of the window.
+- **It doesn't go idle either.** Between 60 and 90 s after launch the tree used
+  20–62% of one core (Firefox ESR: 20–145%). Both swing between runs with
+  the same page, so neither is lighter on CPU by these figures.
+- **Its engine gets no security updates.** Firefox ESR comes from
+  `trixie-security` (153.8.0esr-1~deb13u1 on this card). Falkon's engine,
+  `libqt6webenginecore6`, is still trixie's release version 6.8.2+dfsg-4, with
+  nothing newer in `trixie-security` or `trixie-updates`. Debian lists the Qt5
+  QtWebEngine as "only for use on trusted content" (`debian-security-support`,
+  `security-support.deb13`); the Qt6 one isn't listed, but it hasn't been patched either.
+- **It takes over `x-www-browser`.** Falkon's alternative has priority 80 and
+  Firefox ESR's 70, so installing Falkon makes `x-www-browser` (and
+  `sensible-browser`) point at `/usr/bin/falkon`, which crashes. If Firefox ESR
+  is installed too, put it back:
+  `sudo update-alternatives --set x-www-browser /usr/bin/firefox-esr`.
+- After it was killed with SIGTERM, Falkon reopened the previous session's tabs
+  on the next start.
+
+**To make the menu entry work**, for one user and without root, copy the desktop
+file and prefix its `Exec` lines:
+
+    mkdir -p ~/.local/share/applications
+    sed 's|^Exec=falkon|Exec=env QT_XCB_GL_INTEGRATION=none QT_QUICK_BACKEND=software QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu falkon|' \
+      /usr/share/applications/org.kde.falkon.desktop > ~/.local/share/applications/org.kde.falkon.desktop
+
+Checked 2026-12-16 with `gio launch` on the copy: Falkon opened and loaded
+the page. Whether other programs' links reach it depends on the default
+browser, which this didn't test. A Falkon upgrade doesn't update the copy. Delete it to
+go back to the packaged one.
+
+**Prep doesn't ship this** (decided 2026-12-16, R151). A prep launcher would
+steer people to an engine without security updates when Firefox ESR has them,
+and a desktop override in `/usr/local/share/applications` misses
+`x-www-browser` and the terminal, so Falkon would still crash from those. The
+measured gains over Firefox ESR (a quicker cold start, about 150 MiB less)
+don't outweigh that. Fix 38 (mpv) is different: there the shipped default is
+the only working one, and mpv's package gets updates.
+
+How the Falkon window was timed: `xwininfo -root -tree` every 0.1 s, taking the
+window manager's frame around the "Falkon Browser" window. Qt maps a 3x3
+"Selection Owner" window within a second even when Falkon then crashes, so
+the first new window is the wrong one to time. The cold run dropped caches and
+used empty `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_DATA_HOME` directories.
+
 ### NetSurf
 
 It is the right tool when RAM or battery matters more than JavaScript: a tenth of
@@ -129,11 +195,6 @@ pink boxes, and the page lays out in one column. Scripted sites will not work.
   The GPU can't be had at all: with ANGLE pointed at the SGX's EGL and two
   driver traps worked around, Chromium 156 still refuses the context because
   the SGX has no GLES 3 (2026-12-12; `qt-gles.md`, "Two more blob traps").
-- **Falkon** 25.04 (Qt6 WebEngine) crashes at start, because trixie's Qt6
-  asks EGL for desktop GL. It runs, and renders pages, with Qt's GL turned
-  off: `QT_XCB_GL_INTEGRATION=none QT_QUICK_BACKEND=software
-  QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu falkon` (2026-12-12; `qt-gles.md`,
-  "Qt6 is the desktop GL build"). Its speed and memory weren't measured.
 - **Dillo** 3.0.5 fetches the page (its status bar counts the bytes) but draws
   nothing visible of current Wikipedia. It is only useful for plain HTML.
 
