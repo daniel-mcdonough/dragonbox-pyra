@@ -4724,3 +4724,23 @@ Card: the r8 release card (fix 37 by the helpers), booting `5.6.19-m4-kbdled-sch
 - **Release check** with the fix 38 line: `PASS  fix38: /etc/mpv/mpv.conf sets vo=sdl`; 51 passed, 1 failed
   (`default entry is l6`, expected).
 - Not run: the helpers (they are all-or-nothing on this card, R154), the prep selftest (needs root on the PC).
+
+## 2026-12-15 — GLU under gl4es (R156)
+
+Card: the r8 release card (fix 37 by the helpers), booting `5.6.19-m4-kbdled-sched` from `l6`; `libglu1-mesa`
+9.0.2-1.1+b3 (in the image as a dependency of `xorg`). Probe: `experiments/glu/glu-probe.c`, built on the card
+with gcc, run over ssh with `DISPLAY=:0 LIBGL_NOBANNER=1`. All three tests print `GL_RENDERER GL4ES wrapper`.
+
+- **`ldd libGLU.so.1`:** `libOpenGL.so.0`, `libGLdispatch.so.0`; no `libGL`. `nm -D`: 40 unversioned `gl*` imports.
+  `dpkg -L libgl-gl4es-pyra` has no GLU.
+- **Linked, `NEEDED` libGL then libGLU, and libGLU then libGL:** PASS on all three (`gluPerspective`+`gluLookAt`
+  centre 255 0 0, corner 0 0 0; `gluBuild2DMipmaps` returns 0, centre 0 255 0; `gluSphere` centre 0 0 255).
+  `LD_DEBUG=bindings`: `libGLU.so.1` → `/usr/local/lib/pyra-gl4es/libGL.so.1` for `glMultMatrixd`,
+  `glTexImage2D`, `glVertex3f`.
+- **libGLU linked, `libGL.so.1` dlopened (`RTLD_LOCAL`, and `RTLD_GLOBAL`):** `gluPerspective` FAIL (corner
+  255 0 0: the quad fills the window), then SIGSEGV in libc in `gluBuild2DMipmaps` (gdb: `ldrb.w r5, [r0, #1]!`,
+  backtrace stops in libc). `LD_DEBUG=bindings`: `libGLU.so.1` → `/lib/arm-linux-gnueabihf/libOpenGL.so.0`.
+- **The same with `LD_PRELOAD=libGL.so.1`:** PASS on all three.
+- **A `libGLU.so.1` copy whose `NEEDED` reads `libGL.so.1`** (string overwritten in `.dynstr` on the PC), from
+  `LD_LIBRARY_PATH`: PASS in the dlopen (both flags) and linked builds. Not installed.
+- `apt-cache rdepends --installed libglu1-mesa`: only `xorg`; no binary in `/usr/bin` or `/usr/games` links it.

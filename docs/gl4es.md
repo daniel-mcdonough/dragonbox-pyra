@@ -66,6 +66,7 @@ same programs run before and after:
 | MATE: `mate-session-check-accelerated` | `No hardware 3D support` | `GL4ES wrapper`; the session manager keeps gl4es loaded; panel, marco, caja don't load it |
 | Falkon 25.04 (Qt 6.8) | segfault, EGL 3005 | the same: Qt6 loads glvnd's `libGLX`/`libOpenGL`, never `libGL` (`qt-gles.md`) |
 | mpv 0.40 | segfault | the same. It has no GLX path: it crashes in lavapipe (Vulkan, the default) or in the blob's WSEGL from its DRM context. `--vo=sdl` plays on the SGX through gl4es (fix 38, below) |
+| GLU 9.0.2 (`experiments/glu` probe) | no context | draws when the program links `libGL`; if it dlopens `libGL` instead, GLU's calls are lost and `gluBuild2DMipmaps` segfaults ("GLU", below) |
 | X server | loads `libglx.so` and glvnd's `libGL` even with GLX off | loads no GL library (`Disable "glx"`) |
 
 SDL numbers: `sdlprobe` (200 64×64 sprites per frame, 800×480, vsync off), 1.5
@@ -126,6 +127,31 @@ decode. Battery current was not measured. 1080p was not tried.
 `mpv` prints `[vo/sdl] Warning: this legacy VO has bad performance` on every
 start; on this card it is the output that works. The `LIBGL:` lines on stderr
 come from gl4es (`LIBGL_NOBANNER=1` silences them).
+
+### GLU
+
+Debian's `libGLU.so.1` lists glvnd's `libOpenGL.so.0` as its GL library, not
+`libGL.so.1`. Its GL calls carry no symbol versions, so they bind to whichever
+library comes first in the global scope. Checked 2026-12-15 on the r8 card with
+a probe that places a quad with `gluPerspective`/`gluLookAt`, uploads a texture
+with `gluBuild2DMipmaps` and draws a `gluSphere`, reading pixels back
+(`experiments/glu`):
+
+- **The program links `libGL.so.1`** (in either order against `libGLU`): GLU
+  draws through gl4es. `LD_DEBUG=bindings` shows `libGLU` bound to gl4es's
+  `libGL.so.1`. This is how most programs link, and how Fiat Homo and Ante
+  Dominum do (`dbp.md`). The `gl4es` wrapper behaves the same.
+- **The program links `libGLU` and dlopens `libGL`** (`RTLD_LOCAL` or
+  `RTLD_GLOBAL`): GLU's calls go to glvnd, which drops them with no vendor
+  current. The matrices stay identity, and `gluBuild2DMipmaps` segfaults.
+  `LD_PRELOAD=libGL.so.1` cures it. So does a `libGLU.so.1` whose `NEEDED`
+  names `libGL.so.1`, tried from `LD_LIBRARY_PATH` and not installed.
+
+No program on the card links GLU, and none of the tested DBPs is in the second
+case. For a DBP that is, `package.user_prerun` (`dbp.md`) can export
+`LD_PRELOAD=libGL.so.1`.
+
+gl4es's own package ships no GLU (`dpkg -L libgl-gl4es-pyra`).
 
 ### Programs that need GLX, and what to do about them
 
