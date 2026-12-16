@@ -164,7 +164,7 @@ measured gains over Firefox ESR (a quicker cold start, about 150 MiB less)
 don't outweigh that. Fix 38 (mpv) is different: there the shipped default is
 the only working one, and mpv's package gets updates.
 
-How the Falkon window was timed: `xwininfo -root -tree` every 0.1 s, taking the
+The scripts are in `experiments/browser-bench`. How the Falkon window was timed: `xwininfo -root -tree` every 0.1 s, taking the
 window manager's frame around the "Falkon Browser" window. Qt maps a 3x3
 "Selection Owner" window within a second even when Falkon then crashes, so
 the first new window is the wrong one to time. The cold run dropped caches and
