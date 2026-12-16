@@ -1058,7 +1058,8 @@ the sulogin-force drop-ins, the prep marker against the `.info`'s commit and
 release flag, the running kernel against the marker's `kernel_build` (FAIL when
 another kernel booted; NOTE on a marker written before the key existed), the
 pinned package versions against the `.info`, the dpkg guards and fixes 6, 7,
-14, 21, 28, 30, 32, 34, 35 and 36. Changes prep doesn't make (a NOPASSWD sudo
+14, 21, 28, 30, 32, 34, 35, 36 and 37 (gl4es first in `ld.so`'s cache, no `libGL`
+in the X server). Changes prep doesn't make (a NOPASSWD sudo
 line, another kernel in `/boot`) print as NOTE, not FAIL. Without `--sudo` the
 root-only checks SKIP, unless the card's sudo needs no password. It ends with a
 checklist for a person at the Pyra: the password window, windows drawing, the

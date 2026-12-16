@@ -302,6 +302,10 @@ NOACCEL=etc/X11/Xsession.d/56pyra_mate-no-accel-check
 for f in "$UKUI_HIDE" "$NOACCEL"; do
     [[ -r $PAYLOADS/$f ]] || die "fix25: $(basename "$f") not found (looked in $PAYLOADS)"
 done
+# Fix 37's ld.so and Xorg files.
+for f in etc/ld.so.conf.d/02_pyra-gl4es.conf etc/X11/xorg.conf.d/21-pyra-glx-module.conf; do
+    [[ -r $PAYLOADS/$f ]] || die "fix37: $(basename "$f") not found (looked in $PAYLOADS)"
+done
 # Hiding the ukui agent is only safe with MATE's own agent there to take over,
 # and the flag the snippet adds must be one this mate-session knows.
 [[ -r $ROOT/etc/xdg/autostart/polkit-mate-authentication-agent-1.desktop ]] ||
@@ -2944,8 +2948,7 @@ fi
 
 GL4ES_LIB=/usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1
 GL4ES_DIR=/usr/local/lib/pyra-gl4es
-GL4ES_CONF=$ROOT/etc/ld.so.conf.d/02_pyra-gl4es.conf
-GLXMOD_CONF=$XCONFD/21-pyra-glx-module.conf
+GL4ES_CONFS="etc/ld.so.conf.d/02_pyra-gl4es.conf etc/X11/xorg.conf.d/21-pyra-glx-module.conf"
 if [[ ! -f $ROOT$GL4ES_LIB ]]; then
     warn "fix37: no $GL4ES_LIB in the image (libgl-gl4es-pyra missing?); libGL stays mesa's"
 else
@@ -2958,30 +2961,17 @@ else
             ok "fix37: $GL4ES_DIR/$n links gl4es"
         fi
     done
-    want=$(printf '# dragonbox-pyra prep, fix 37: gl4es is the libGL (docs/fixes.md).\n%s\n' "$GL4ES_DIR")
-    if [[ -f $GL4ES_CONF && $(<"$GL4ES_CONF") == "$want" ]]; then
-        ok "fix37: ${GL4ES_CONF#$ROOT} already up to date"
-    else
-        printf '%s\n' "$want" >"$GL4ES_CONF"
-        chmod 0644 "$GL4ES_CONF"
-        ok "fix37: wrote ${GL4ES_CONF#$ROOT}"
-    fi
-    want=$(cat <<'EOF'
-# dragonbox-pyra prep, fix 37: the glx module links libGL.so.1, which is gl4es
-# on this card (docs/fixes.md). Fix 4 has turned the extension off; this stops
-# the module, and gl4es and the SGX blob with it, loading into the X server.
-Section "Module"
-    Disable "glx"
-EndSection
-EOF
-)
-    if [[ -f $GLXMOD_CONF && $(<"$GLXMOD_CONF") == "$want" ]]; then
-        ok "fix37: ${GLXMOD_CONF#$ROOT} already up to date"
-    else
-        printf '%s\n' "$want" >"$GLXMOD_CONF"
-        chmod 0644 "$GLXMOD_CONF"
-        ok "fix37: wrote ${GLXMOD_CONF#$ROOT}"
-    fi
+    # The same two files device/pyra-install-helpers.sh puts on a card prepared
+    # before this fix.
+    for f in $GL4ES_CONFS; do
+        if [[ -e $ROOT/$f ]] && cmp -s "$PAYLOADS/$f" "$ROOT/$f"; then
+            ok "fix37: /$f already up to date"
+        else
+            VERB=$([[ -e $ROOT/$f ]] && echo updated || echo installed)
+            install -D -m 0644 -o 0 -g 0 "$PAYLOADS/$f" "$ROOT/$f"
+            ok "fix37: $VERB /$f"
+        fi
+    done
     # The first libGL.so.1 the image's cache lists is the one ld.so loads.
     gl_first() { in_chroot /sbin/ldconfig -p 2>/dev/null | awk -v n="$1" '$1==n{print $NF; exit}'; }
     if [[ $(gl_first libGL.so.1) == "$GL4ES_DIR/libGL.so.1" && $(gl_first libGL.so) == "$GL4ES_DIR/libGL.so" ]]; then

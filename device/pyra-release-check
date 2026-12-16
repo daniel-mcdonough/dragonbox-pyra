@@ -286,6 +286,33 @@ home=$(getent passwd "$USER_" | cut -d: -f6)
 python3 -c 'import apt_pkg' 2>/dev/null && pass "fix32: python3 imports apt_pkg" || fail "fix32: python3 cannot import apt_pkg"
 timeout 20 dbp-cmd ping >/dev/null 2>&1 && pass "fix32: dbp-cmd ping" || fail "fix32: dbp-cmd ping failed"
 
+head_ "gl4es as the libGL (fix 37)"
+G=/usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1 D=/usr/local/lib/pyra-gl4es
+[[ -f $G ]] && pass "fix37: gl4es's libGL.so.1 is installed" || fail "fix37: no $G (libgl-gl4es-pyra)"
+for n in libGL.so.1 libGL.so; do
+    [[ $(readlink "$D/$n") == "$G" ]] && pass "fix37: $D/$n links gl4es" \
+        || fail "fix37: $D/$n is $(readlink "$D/$n" 2>/dev/null || echo missing), not a link to gl4es"
+done
+[[ $(grep -v '^#' /etc/ld.so.conf.d/02_pyra-gl4es.conf 2>/dev/null) == "$D" ]] \
+    && pass "fix37: 02_pyra-gl4es.conf lists $D" || fail "fix37: /etc/ld.so.conf.d/02_pyra-gl4es.conf does not list $D alone"
+# The first entry for a name in the cache is the one ld.so loads.
+for n in libGL.so.1 libGL.so; do
+    c=$(ldconfig -p | awk -v n="$n" '$1==n{print $NF; exit}')
+    [[ $c == "$D/$n" ]] && pass "fix37: ld.so's cache gives $n from $D" || fail "fix37: ld.so's cache gives $n from '${c:-nowhere}'"
+done
+grep -v '^#' /etc/X11/xorg.conf.d/21-pyra-glx-module.conf 2>/dev/null | grep -q 'Disable *"glx"' \
+    && pass "fix37: 21-pyra-glx-module.conf disables Xorg's glx module" || fail "fix37: no Disable \"glx\" in /etc/X11/xorg.conf.d/21-pyra-glx-module.conf"
+xp=$(pgrep -x Xorg | head -1)
+if [[ -z $xp ]]; then
+    skip "fix37: Xorg's libraries: no X server running"
+elif ! have_root; then
+    skip "fix37: Xorg's libraries: $NEEDROOT"
+elif xl=$(asroot grep -oE '[^ ]*(/libGL\.so[^ ]*|gl4es[^ ]*)$' "/proc/$xp/maps" | sort -u | paste -sd' '); [[ -z $xl ]]; then
+    pass "fix37: the X server (pid $xp) maps no libGL"
+else
+    fail "fix37: the X server (pid $xp) maps $xl (started before the glx module was disabled? log out and in)"
+fi
+
 head_ "Changes made on this card, not by prep"
 if have_root; then
     nop=$(asroot grep -hE '^[^#]*NOPASSWD: *ALL *$' /etc/sudoers /etc/sudoers.d/* 2>/dev/null)

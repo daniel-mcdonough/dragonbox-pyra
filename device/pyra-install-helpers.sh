@@ -38,6 +38,8 @@
 # them, but the library is not patched: that is `sudo pyra-wsegl-fdfix.sh
 # install`, after which the guard keeps it patched across package runs.
 # Fix 36 is one line in initramfs-tools' own conffile, edited as prep edits it.
+# Fix 37's two files are in the map; its two links to gl4es's libGL are made
+# here as prep makes them, and ldconfig is run.
 #
 # Every step is idempotent. Run it again after a `git pull`.
 #
@@ -111,6 +113,8 @@ pulse/alsa-mixer/paths/pyra-headphones.conf  /usr/share/pulseaudio/alsa-mixer/pa
 pyra-gles2-smoke.c                  /usr/local/src/pyra                0644
 etc/initramfs-tools/scripts/init-top/pyra-fw-nofallback /etc/initramfs-tools/scripts/init-top 0755
 etc/initramfs-tools/scripts/init-top/pyra-settle-nudge  /etc/initramfs-tools/scripts/init-top 0755
+etc/ld.so.conf.d/02_pyra-gl4es.conf /etc/ld.so.conf.d                  0644
+etc/X11/xorg.conf.d/21-pyra-glx-module.conf /etc/X11/xorg.conf.d       0644
 "
 
 # The init-top hooks in the map above. Copying one changes no initrd, so each
@@ -400,6 +404,43 @@ else
 	note "set       update_initramfs=all in $UIC"
 fi
 
+# ------------------------------------------------- gl4es is the libGL
+# Fix 37. The map has put 02_pyra-gl4es.conf in ld.so.conf.d and the Xorg
+# file that keeps the glx module out of the X server; this makes the two links
+# that file's directory holds and runs ldconfig, so gl4es's libGL.so.1 is the
+# first in the cache. Without libgl-gl4es-pyra the directory stays empty and
+# ld.so finds glvnd's, as before. An apt upgrade keeps it: libc-bin's trigger
+# reruns ldconfig, which reads the same file, and gl4es's library keeps its path.
+say "gl4es as the system libGL (fix 37)"
+GL4ES_LIB=/usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1
+GL4ES_DIR=/usr/local/lib/pyra-gl4es
+gl_first() { ldconfig -p | awk -v n="$1" '$1==n{print $NF; exit}'; }
+gl4es_ok() { [ "$(gl_first libGL.so.1)" = "$GL4ES_DIR/libGL.so.1" ] && [ "$(gl_first libGL.so)" = "$GL4ES_DIR/libGL.so" ]; }
+if [ ! -f "$GL4ES_LIB" ]; then
+	note "NOT linked: no $GL4ES_LIB (libgl-gl4es-pyra is not installed); libGL stays glvnd's"
+else
+	for n in libGL.so.1 libGL.so; do
+		if [ "$(readlink "$GL4ES_DIR/$n" 2>/dev/null)" = "$GL4ES_LIB" ]; then
+			note "same      $GL4ES_DIR/$n -> $GL4ES_LIB"
+		elif [ "$DRYRUN" = 1 ]; then
+			note "would link $GL4ES_DIR/$n -> $GL4ES_LIB"
+		else
+			install -d -m 0755 "$GL4ES_DIR"
+			ln -sfn "$GL4ES_LIB" "$GL4ES_DIR/$n"
+			note "linked    $GL4ES_DIR/$n -> $GL4ES_LIB"
+		fi
+	done
+	if gl4es_ok; then
+		note "same      ld.so's cache puts gl4es first"
+	elif [ "$DRYRUN" = 1 ]; then
+		note "would run: ldconfig"
+	else
+		ldconfig
+		note "ran ldconfig; libGL.so.1 is now $(gl_first libGL.so.1)"
+		note "the X server drops its glx module at its next start: log out and back in"
+	fi
+fi
+
 # -------------------------------------------------- moved to pyra-backlight
 # Earlier versions of this script installed the idle dimmer and the
 # brightness applet by hand. Left in place, /usr/local/bin/pyra-idle-dim
@@ -478,6 +519,14 @@ else
 	note "BAD  $UIC: an apt upgrade will rebuild only the highest kernel's initrd"
 	die "set update_initramfs=all in $UIC (docs/fixes.md, fix 36)"
 fi
+if [ ! -f "$GL4ES_LIB" ]; then
+	note "--   no gl4es on this card; fix 37 not applied"
+elif gl4es_ok; then
+	note "ok   ld.so loads libGL.so.1 and libGL.so from $GL4ES_DIR (gl4es)"
+else
+	note "BAD  ld.so's first libGL.so.1 is $(gl_first libGL.so.1), not gl4es"
+	die "fix 37 did not take; see docs/fixes.md, fix 37"
+fi
 
 cat <<'EOF'
 
@@ -516,6 +565,9 @@ In every kernel's initrd, two init-top hooks against a late root mount:
     pyra-settle-nudge                 wakes udevadm settle if it sleeps on
 
 and update_initramfs=all, so an apt upgrade rebuilds every one of them.
+
+gl4es is the libGL every program loads (fix 37), and the X server loads none
+from its next start on.
 
 The two benchmarks are installed as source, in /usr/local/src/pyra, because
 both link against Xlib and this image does not ship libx11-dev:

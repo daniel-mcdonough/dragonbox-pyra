@@ -2624,7 +2624,17 @@ default renderer is 12× faster than before. Firefox ESR is unchanged. Qt6
 The `gl4es` wrapper still works and is now redundant. A DBP launcher that puts
 its own `libGL.so.1` first with `LD_LIBRARY_PATH` still gets its own.
 
-On a card prepared before this fix, by hand:
+The two files are `device/etc/ld.so.conf.d/02_pyra-gl4es.conf` and
+`device/etc/X11/xorg.conf.d/21-pyra-glx-module.conf`; prep installs them as
+they are. An apt upgrade keeps the fix: libc-bin's trigger reruns `ldconfig`,
+which reads the same file, and a reinstall of `libgl-gl4es-pyra`, `libgl1` and
+`libglvnd0` left gl4es first (2026-12-15, `verification-log.md`), so it needs no
+dpkg guard. If `libgl-gl4es-pyra` is removed, the links dangle, `ldconfig`
+skips them, and programs get glvnd's `libGL` again, as before the fix.
+
+On a card prepared before this fix, `sudo ./pyra-install-helpers.sh` from the
+repository's `device` directory installs the two files, makes the links and
+runs `ldconfig`. `pyra-release-check` checks the result. By hand instead:
 
     sudo mkdir -p /usr/local/lib/pyra-gl4es
     sudo ln -s /usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1 /usr/local/lib/pyra-gl4es/libGL.so.1

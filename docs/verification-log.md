@@ -4682,3 +4682,21 @@ Card: the r8 release card, booting `5.6.19-m4-kbdled-sched` from its default `l6
   `/proc/version` form (the `-sched` one above is the running kernel's own); the selftest's python3 reader gave
   the same r5 line.
 - Not yet run: a check on a card prepped with the key and booting its own kernel (the next draft image).
+
+## 2026-12-15 — fix 37 in the release check and the helpers (R154)
+
+Card: the r8 release card with fix 37's files by hand (R149), booting `5.6.19-m4-kbdled-sched` from its default `l6`.
+
+- **Release check, hand-made files:** eight fix 37 lines PASS (gl4es's `libGL.so.1` installed, both links,
+  `02_pyra-gl4es.conf`, the cache's first `libGL.so.1` and `libGL.so` in `/usr/local/lib/pyra-gl4es`, the glx module
+  line, the X server maps no `libGL`). 50 passed, 1 failed (`default entry is l6`, expected on this card).
+  The X server check's pattern, run against a `glxgears` process, finds gl4es's `libGL.so.1`.
+- **Helpers on an older card:** the files and links removed and `ldconfig` run (cache: glvnd's `libGL.so.1`
+  first); `sudo ./pyra-install-helpers.sh` installed both files, made both links, ran `ldconfig`, and its verify
+  step printed `ok   ld.so loads libGL.so.1 and libGL.so from /usr/local/lib/pyra-gl4es (gl4es)`. A second run:
+  every fix 37 line `same`. `glxinfo -B`: `OpenGL renderer string: GL4ES wrapper`. Release check: as above.
+  `ldconfig` warns `/lib/libpvrDRI3WSEGL.so is not a symbolic link` (fix 21's patched library); harmless.
+- **Apt:** `dpkg -i` of `libgl-gl4es-pyra` 1.1.7.1, `libgl1` and `libglvnd0` 1.7.0-1+b2 (same versions,
+  downloaded): libc-bin's trigger ran, the links stayed, the cache still gives gl4es first.
+- The helpers' other changes (developer tools, the lockup-capture sysctl, the `pyra-cpu-pin` sudoers rule) were
+  removed again and the two sysctls put back. The `apt-get update` left package lists on the card.
