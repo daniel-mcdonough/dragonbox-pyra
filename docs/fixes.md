@@ -2300,10 +2300,21 @@ read-only script that needs no root. It prints:
 `pyra-info` reads as text and never sources: `prep` (the checkout's commit,
 `-dirty` with uncommitted changes to tracked files, `unknown` outside git),
 `date` (UTC), `kernel` (the release tag when fix 19's tarball matched the pin,
-else `local build, sha256 …`) and `release` (`yes` for `--release`). A second
-run on the same day with the same checkout finds it up to date. Prep runs as
-root in a checkout the user owns, so it calls git with `safe.directory` set to
-that checkout. A card prepared before fix 31 says "no record".
+else `local build, sha256 …`), `kernel_build` and `release` (`yes` for
+`--release`). `kernel_build` is the vmlinuz's banner, the line that kernel
+gives back as `/proc/version` when it runs (`Linux version 5.6.19-m4-kbdled
+(root@…) (gcc …) #10 SMP PREEMPT <build time>`). The tag and the SHA-256 name
+the tarball, but a running kernel can't show either; the banner's builder and
+build time tell two builds of one release apart. Prep reads it from the
+tarball's vmlinuz before anything is written: the zImage holds the kernel
+gzip-compressed after its decompressor, so each gzip header in it is tried
+until one decompresses to `Linux version <release> (`. A tarball it can't find
+one in stops prep. `pyra-release-check` compares it with `/proc/version`: FAIL
+when another kernel is running (a test kernel made default, a fallback boot),
+NOTE on a marker written before the key existed (the r8 draft and older). A
+second run on the same day with the same checkout finds it up to date. Prep
+runs as root in a checkout the user owns, so it calls git with `safe.directory`
+set to that checkout. A card prepared before fix 31 says "no record".
 
 Pyra Settings' About page (0.17 and later) runs `pyra-info` and shows its text with a
 button that copies it.
@@ -2312,9 +2323,11 @@ button that copies it.
 hand (`verification-log.md`, R93): every line matched the card (V5.3/V5.3,
 `l5`, the seven packages), in 0.11 s as user `pyra`. The selftest asserts the
 file and mode, the marker's commit, kernel, date and release lines (and
-`release=yes` after `--release`), that the image's own bash and dpkg-query run
-the script and list the image's `u-boot-pyra` and fix 26's `pyra-settings`, and
-that a second run reports both files up to date.
+`release=yes` after `--release`), that `kernel_build` is the installed
+vmlinuz's banner as the image's python3 finds it (not prep's grep and gzip),
+that a vmlinuz with no banner stops prep before fix 1 writes, that the image's
+own bash and dpkg-query run the script and list the image's `u-boot-pyra` and
+fix 26's `pyra-settings`, and that a second run reports both files up to date.
 
 ## Fix 32 — the DBP Installer won't start, and its downloads never register
 

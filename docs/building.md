@@ -1052,17 +1052,18 @@ PASS, FAIL, SKIP or NOTE, and it exits 1 on any FAIL. It reads only. It checks
 the boot entry and kernel, the system state and failed units, the grow (the
 partition and filesystem fill the card; on the first boot also the grow log's
 capacity check and both fsck runs, which are gone from `/run` after a reboot,
-so run it before rebooting), the first-boot facts (host keys and machine-id
-not the vendor's, `systemd-firstboot` masked, the password set), root locked
-with the sulogin-force drop-ins, the prep marker against the `.info`'s commit
-and release flag, the pinned package versions against the `.info`, the dpkg
-guards and fixes 6, 7, 14, 21, 28, 30, 32, 34, 35 and 36. Changes prep doesn't
-make (a NOPASSWD sudo line, another kernel in `/boot`) print as NOTE, not FAIL.
-Without `--sudo` the root-only checks SKIP, unless the card's sudo needs no
-password. It ends with a checklist for a person at the Pyra: the password
-window, windows drawing, the rumble motor felt, the console rescue shell and a
-password change at the greeter. Record the output and the checklist in
-`verification-log.md`.
+so run it before rebooting), the first-boot facts (host keys and machine-id not
+the vendor's, `systemd-firstboot` masked, the password set), root locked with
+the sulogin-force drop-ins, the prep marker against the `.info`'s commit and
+release flag, the running kernel against the marker's `kernel_build` (FAIL when
+another kernel booted; NOTE on a marker written before the key existed), the
+pinned package versions against the `.info`, the dpkg guards and fixes 6, 7,
+14, 21, 28, 30, 32, 34, 35 and 36. Changes prep doesn't make (a NOPASSWD sudo
+line, another kernel in `/boot`) print as NOTE, not FAIL. Without `--sudo` the
+root-only checks SKIP, unless the card's sudo needs no password. It ends with a
+checklist for a person at the Pyra: the password window, windows drawing, the
+rumble motor felt, the console rescue shell and a password change at the
+greeter. Record the output and the checklist in `verification-log.md`.
 
 **Checking a download.** A `.sha256` beside a file only shows that the file
 arrived intact. Anyone who re-hosts a modified image can publish matching

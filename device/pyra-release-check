@@ -185,6 +185,16 @@ head_ "How it was prepared (fix 31)"
 if [[ -r $MARKER ]]; then
     mc=$(kv "$MARKER" prep) mk=$(kv "$MARKER" kernel) mr=$(kv "$MARKER" release)
     echo "      prep $mc, $(kv "$MARKER" date), $mk, release=$mr"
+    # The banner of the kernel fix 19 installed, which that kernel, running,
+    # gives back as /proc/version: release, builder and build time.
+    mb=$(kv "$MARKER" kernel_build) run=$(cat /proc/version)
+    if [[ -z $mb ]]; then
+        note "fix31: the marker has no kernel_build (prepped before it was recorded); the running kernel is not checked against it"
+    elif [[ $run == "$mb" ]]; then
+        pass "fix31: the running kernel is the build prep installed ($mb)"
+    else
+        fail "fix31: the running kernel is not the build prep installed: running '$run', marker '$mb'"
+    fi
     if [[ -n $INFO ]]; then
         ic=$(kv "$INFO" repo_commit)
         [[ -n $mc && $ic == "$mc"* ]] && pass "fix31: prep commit $mc is the .info's" || fail "fix31: prep commit $mc, the .info says $ic"

@@ -59,7 +59,8 @@
 #
 # Fix 31 installs pyra-info (the facts a bug report needs) and writes
 # /etc/dragonbox-pyra-prep, which records the prep's commit, the date and the
-# kernel, so pyra-info can say how the card was made.
+# kernel (its tag and its /proc/version banner), so pyra-info can say how the
+# card was made and pyra-release-check can tell whether that kernel is running.
 #
 # Fix 32 installs python3-apt, which the DBP Installer needs, with the image's
 # dpkg: it and the two packages it depends on that the image lacks are
@@ -582,6 +583,30 @@ grep -qx "./boot/vmlinuz-$KERNEL_REL" <<<"$LIST" ||
 grep -qx './lib/' <<<"$LIST" &&
     die "fix19: $KERNEL_FILE has a ./lib/ entry, which would replace the image's /lib symlink"
 unset LIST
+# Fix 31 records the kernel's banner, the line the running kernel prints as
+# /proc/version: release, builder, compiler and build time, so a check on the
+# card can tell this build from another one of the same release. The zImage
+# holds it gzip-compressed after its decompressor; each gzip header in the file
+# is tried until one decompresses to the banner. Read now, so a tarball it
+# can't be read from stops prep before anything is written.
+# gzip complains about the bytes after the payload and grep -m1 stops early, so
+# the pipeline's status means nothing; its output decides.
+kernel_banner() {
+    local z=$1 off b
+    for off in $(LC_ALL=C grep -abo $'\x1f\x8b\x08' "$z" | cut -d: -f1 || true); do
+        # shellcheck disable=SC2337
+        b=$(tail -c +$((off + 1)) "$z" | gzip -dc 2>/dev/null |
+            LC_ALL=C grep -a -m1 -o "Linux version ${KERNEL_REL//./\\.} ([ -~]*" || true)
+        [[ -n $b ]] && { printf '%s\n' "$b"; return 0; }
+    done
+    return 1
+}
+KERNEL_TMPZ=$(mktemp)
+tar xzOf "$KERNEL_FILE" "./boot/vmlinuz-$KERNEL_REL" >"$KERNEL_TMPZ" || true
+KERNEL_BUILD=$(kernel_banner "$KERNEL_TMPZ") || KERNEL_BUILD=
+rm -f -- "$KERNEL_TMPZ"
+[[ -n $KERNEL_BUILD ]] ||
+    die "fix19: no 'Linux version $KERNEL_REL (...' banner in $KERNEL_FILE's vmlinuz (not a gzip zImage?); nothing has been written"
 if [[ -z $KERNEL_TMP ]]; then
     if [[ -n $KERNEL_SHA256 && $sum == "$KERNEL_SHA256" ]]; then
         ok "fix19: $KERNEL_FILE is the published release $KERNEL_TAG"
@@ -2650,7 +2675,9 @@ grep -qs 'RUN{program}+="libinput-fuzz-to-zero' "$ROOT/usr/lib/udev/rules.d/90-l
 # pyra-info reads as text. The commit is the checkout prep ran from ("-dirty"
 # with uncommitted changes to tracked files, "unknown" outside git). The kernel
 # is the release tag when fix 19's tarball matched the pin, else the tarball's
-# SHA-256. Nothing here is per machine, so --release keeps both.
+# SHA-256. kernel_build is that kernel's banner (read in fix 19), which the
+# running kernel gives back as /proc/version: pyra-release-check compares the
+# two. Nothing here is per machine, so --release keeps all of it.
 
 dst=$ROOT/usr/local/bin/pyra-info
 if [[ -e $dst ]] && cmp -s "$INFO_SRC" "$dst"; then
@@ -2677,6 +2704,7 @@ MARKER_TEXT="# Written by dragonbox-pyra's pc/pyra-trixie-prep.sh (fix 31); pyra
 prep=$PREP_COMMIT
 date=$(date -u +%Y-%m-%d)
 kernel=$PREP_KERNEL
+kernel_build=$KERNEL_BUILD
 release=$RELEASE"
 dst=$ROOT/etc/dragonbox-pyra-prep
 if [[ -f $dst ]] && cmp -s "$dst" <(printf '%s\n' "$MARKER_TEXT"); then

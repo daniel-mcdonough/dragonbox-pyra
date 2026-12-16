@@ -383,10 +383,12 @@ pointer still. It has no option.
 
 **Bug reports (fix 31).** Prep installs `pyra-info` in `/usr/local/bin` and
 writes `/etc/dragonbox-pyra-prep`: the commit prep ran from, the date, the
-kernel release (or the tarball's SHA-256 for a local build) and whether it was
-a `--release` run. `pyra-info` prints that with the boards, kernel, boot entry,
-OS and pinned package versions; Pyra Settings' About page shows the same text
-with a Copy button. It has no option.
+kernel release (or the tarball's SHA-256 for a local build), that kernel's
+build line (what it shows as `/proc/version`, so `pyra-release-check` can tell
+whether it is the kernel running) and whether it was a `--release` run.
+`pyra-info` prints that with the boards, kernel, boot entry, OS and pinned
+package versions; Pyra Settings' About page shows the same text with a Copy
+button. It has no option.
 
 **DBP Installer (fix 32).** Prep installs `python3-apt` with the image's dpkg
 (it and two packages it depends on, downloaded from Debian and checked against

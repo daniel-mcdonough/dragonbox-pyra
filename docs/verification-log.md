@@ -4665,3 +4665,20 @@ per frame at 800×480 with vsync off, then an `SDL_WINDOW_OPENGL` context.
   holding gl4es after login: only the session manager.
 - **Fix 37's files by hand** (the commands in `fixes.md`), X restarted: Xorg GL maps 0, marco, mate-panel and caja
   up, `glxinfo` GL4ES, SDL2 `opengl` 583 fps. The card keeps them.
+
+## 2026-12-15 — the release check ties the running kernel to fix 31's marker (R145)
+
+Card: the r8 release card, booting `5.6.19-m4-kbdled-sched` from its default `l6`; its marker (prep
+`b3765ec3f71f`) predates `kernel_build`.
+
+- **Old marker:** `pyra-release-check` prints `NOTE  fix31: the marker has no kernel_build (prepped before it was
+  recorded); the running kernel is not checked against it`.
+- **Marker with r5's banner** (a copy of the check reading a copy of the marker with the line added; the banner
+  read by prep's function from the card's `/boot/vmlinuz-5.6.19-m4-kbdled`: `... (root@29c3ddb1fb5b) ... #10 SMP
+  PREEMPT Fri Nov 27 07:29:45 UTC 2026`): `FAIL  fix31: the running kernel is not the build prep installed`,
+  naming the running `-sched` banner (`... Tue Dec 1 02:40:16 UTC 2026`).
+- **Marker with the running kernel's own `/proc/version`:** `PASS`.
+- Prep's reader on the PC found a banner in the r5 vmlinuz and in the October local build's, each in the
+  `/proc/version` form (the `-sched` one above is the running kernel's own); the selftest's python3 reader gave
+  the same r5 line.
+- Not yet run: a check on a card prepped with the key and booting its own kernel (the next draft image).

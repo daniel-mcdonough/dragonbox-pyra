@@ -1512,6 +1512,25 @@ if [[ -n $KPIN && $KSUM == "$KPIN" ]]; then WANT_KERNEL=$(sed -n 's/^KERNEL_TAG=
 grep -qx "prep=$WANT_COMMIT" "$M" && p "fix31: the marker names the checkout prep ran from ($WANT_COMMIT)" || f "fix31: marker prep= is '$(sed -n 's/^prep=//p' "$M")', want $WANT_COMMIT"
 grep -qxF "kernel=$WANT_KERNEL" "$M" && p "fix31: the marker names the kernel fix 19 installed ($WANT_KERNEL)" || f "fix31: marker kernel= is '$(sed -n 's/^kernel=//p' "$M")', want $WANT_KERNEL"
 grep -qxE 'date=[0-9]{4}-[0-9]{2}-[0-9]{2}' "$M" && grep -qx 'release=no' "$M" && p "fix31: the marker has a date and release=no" || f "fix31: the marker's date or release line is wrong"
+# The banner, found here by the image's python3 rather than prep's grep and
+# gzip: the first gzip stream in the installed vmlinuz that holds one.
+set +e
+WANT_BUILD=$(in_chroot python3 -c 'import re, sys, zlib
+z = open("/boot/vmlinuz-" + sys.argv[1], "rb").read()
+pat = re.compile(rb"Linux version " + re.escape(sys.argv[1].encode()) + rb" \([ -~]*")
+i = z.find(b"\x1f\x8b\x08")
+while i >= 0:
+    try:
+        m = pat.search(zlib.decompressobj(31).decompress(z[i:]))
+    except zlib.error:
+        m = None
+    if m:
+        print(m.group().decode()); break
+    i = z.find(b"\x1f\x8b\x08", i + 1)' "$KREL" 2>/dev/null)
+set -e
+[[ -n $WANT_BUILD ]] && grep -qxF "kernel_build=$WANT_BUILD" "$M" \
+    && p "fix31: the marker's kernel_build is the installed vmlinuz's banner ($WANT_BUILD)" \
+    || f "fix31: marker kernel_build= is '$(sed -n 's/^kernel_build=//p' "$M")', the vmlinuz says '$WANT_BUILD'"
 # The image's own bash, dpkg-query and awk run it. The chroot has no
 # /proc/device-tree, so only the lines that come from the image are checked.
 set +e; got=$(in_chroot /usr/local/bin/pyra-info 2>/dev/null); rc=$?; set -e
@@ -1815,6 +1834,26 @@ ABORT=$("$PREP" --no-kernel "$MNT" pyra 2>&1 </dev/null) || ARC=$?
 arm
 [[ $ARC -ne 0 ]] && grep -q 'unknown option: --no-kernel' <<<"$ABORT" \
     && p "fix19: prep refuses --no-kernel as an unknown option" || f "fix19: --no-kernel was not refused (exit $ARC)"
+
+# A tarball whose vmlinuz has no readable banner (fix 31 couldn't record the
+# build): the real tarball with the vmlinuz replaced by bytes that aren't one.
+# The same canary as above.
+STAGE=$(mktemp -d /tmp/pyraprep-nobanner.XXXXXX)
+mkdir "$STAGE/t"
+tar xzf "$KTAR" -C "$STAGE/t"
+head -c 65536 /dev/zero > "$STAGE/t/boot/vmlinuz-$KREL"
+tar czf "$STAGE/k.tar.gz" -C "$STAGE/t" .
+ln -sf kms_swrast_dri.so "$MNT/usr/lib/arm-linux-gnueabihf/dri/armsoc_dri.so"
+ARC=0
+disarm
+ABORT=$("$PREP" --kernel "$STAGE/k.tar.gz" "$MNT" pyra 2>&1 </dev/null) || ARC=$?
+arm
+[[ $ARC -ne 0 ]] && grep -q "fix19: no 'Linux version $KREL (...' banner" <<<"$ABORT" \
+    && p "fix19: a vmlinuz with no banner stops prep (exit $ARC) for the right reason" \
+    || { f "fix19: a vmlinuz with no banner: exit $ARC:"; tail -3 <<<"$ABORT" | sed 's/^/      /'; }
+[[ -L $MNT/usr/lib/arm-linux-gnueabihf/dri/armsoc_dri.so ]] && p "and it stopped before fix 1 wrote anything" || f "a vmlinuz with no banner let fix 1 run first"
+rm -f "$MNT/usr/lib/arm-linux-gnueabihf/dri/armsoc_dri.so"
+rm -rf "$STAGE"
 
 ########################################################################
 i "unknown driver library — fix 21 must stop prep before fix 1 writes"
