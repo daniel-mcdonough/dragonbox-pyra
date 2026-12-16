@@ -216,6 +216,15 @@ on this chip the finder returns floor + margin, not the edge: 880 mV at 750 MHz 
 870) and 980 mV at 1000 MHz, 50 mV under TI's fuse. Finding the true edge would need the floor relaxed in
 the module; the gain below it is a few tens of mW, against more crashes on the card, so it stays.
 
+**But the kept points froze the card under a browser load** (development log R151, R160, 2026-12-16). Repeated
+Falkon starts at the four kept points hung the card twice, both times within the first three starts, with nothing
+on the serial console. The next 12 starts at the same points passed, and so did splits of the points
+(`docs/troubleshooting.md`, the kept-undervolt section; `docs/verification-log.md`, 2026-12-16). The stress-ng
+soak never failed at any of these points, all the way down to the module's floor. So a clean finder run doesn't
+prove a point holds under a mixed load. A phase that could catch this (idle-to-burst on one core, the
+clock ramping from the lowest point) isn't written yet, because nothing shows which part of the browser
+load triggers the hang.
+
 ## Other units, from the forum (2024)
 
 Not measured here; claims from Askarus's 2024 runs on the vendor OS, worth

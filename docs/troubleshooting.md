@@ -453,12 +453,19 @@ else:
 A kernel the module was not built for never loads it, so it is stock too. If the fault goes away at stock
 voltage, drop that point.
 
-Seen once, 2026-12-16 (development log R151), with the finder's kept points (250 MHz 680 mV, 500 MHz 780 mV,
-750 MHz 880 mV, 1000 MHz 980 mV) on `5.6.19-m4-kbdled-sched`: a browser benchmark (Falkon, then a
-second Falkon start on the same page) froze the machine within about two minutes. Ssh and ping on both links
-were dead, and only a long press on the power button got it back. The journal stopped before the freeze. After
-`sudo pyra-undervolt off`, the same nine runs and seven more Falkon starts all passed. One freeze doesn't prove
-the undervolt caused it, but it is where to look first.
+Seen twice, 2026-12-16 (development log R151, R160), with the finder's kept points (250 MHz 680 mV,
+500 MHz 780 mV, 750 MHz 880 mV, 1000 MHz 980 mV) on `5.6.19-m4-kbdled-sched`. Both times repeated Falkon
+starts on one page froze the machine within the first three starts. Ssh and ping were dead, and only a long
+press on the power button got it back. The journal stopped about a minute before the hang. The logged serial
+console showed nothing at all, no oops and no soft-lockup report, even with `kernel.softlockup_panic=1`: the
+CPU just stops, which points at voltage rather than software. In 16 starts at stock voltage it never froze.
+
+It is intermittent, so one clean batch proves little. At all four kept points it froze twice, then passed 12
+starts in a row. With only the three lower points kept it passed 8, and with only 1000 MHz kept it passed 12, so
+which point is too low is still open (measured 2026-12-16, `experiments/browser-bench/freeze-loop.sh`). The
+finder's stress-ng soak passed all four points. If you see hangs like this, run stock (`sudo pyra-undervolt
+off`) or give every point more margin. To test a change, run many batches with the SoC watchdog fed, the way
+`freeze-loop.sh` does, so a hang reboots by itself.
 
 ---
 

@@ -13,6 +13,12 @@ card, in the logged-in MATE session's display, over ssh. Results: `verification-
   copy, and plain `falkon` last as the crashing control. Start it detached
   (`setsid nohup bash ~/brun.sh > ~/run.out 2>&1 < /dev/null &`), so an ssh drop doesn't leave the
   profiles moved aside.
+- `freeze-loop.sh [N]` (development log R160) runs N warm Falkon starts (default 12) under whatever
+  undervolt points are set. It feeds the SoC watchdog the way `pyra-undervolt-find` does, so a
+  hard hang reboots by itself in about 70 s. It sets `softlockup_panic=1 panic=10` for the run,
+  and syncs a line per step to `~/r160.progress`, so after a freeze the last line shows the run
+  it died in. It waits for the display first: after a reboot the session takes a while to come
+  up, and until then `bmeasure.py` fails in seconds.
 - `wtrace.sh NAME` starts Falkon with empty XDG directories under `/tmp/r151` and logs each new
   X window with its time for 20 s.
 

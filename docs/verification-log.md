@@ -4775,3 +4775,29 @@ Card: the r8 release card, booting `5.6.19-m4-kbdled-sched` from `l6`, 1.5 GHz c
 
 Card restored: `pyra-undervolt` active again, both sysctls back to 0, profiles moved back, test files removed.
 Falkon and Firefox ESR stay installed, as they were.
+
+## 2026-12-16 — kept undervolt points under repeated Falkon starts (R160)
+
+Card: the r8 release card, `5.6.19-m4-kbdled-sched` from `l6`, `ondemand`, 1.5 GHz ceiling; the finder's kept
+points (250 MHz 680 mV, 500 MHz 780 mV, 750 MHz 880 mV, 1000 MHz 980 mV), changed on the fly with
+`pyra-undervolt set`. Each batch: `experiments/browser-bench/freeze-loop.sh 12`, i.e. warm Falkon starts (software-mode
+env) on live Wikipedia "OMAP", 90 s each, `kernel.softlockup_panic=1 kernel.panic=10`. Serial console
+logged on the PC (1500000 baud), with a ping from the PC every 3 s.
+
+| batch | points below stock | result |
+|---|---|---|
+| 1 (no watchdog) | 250, 500, 750, 1000 | runs 1-2 clean, **froze in run 3** |
+| A (watchdog) | 250, 500, 750 | 8 clean (runs 1-4 void: display not up yet after the reboot) |
+| B (watchdog) | 1000 | 12 clean |
+| C (watchdog) | 250, 500, 750, 1000 | 12 clean |
+
+- **The freeze (batch 1):** the journal ends 24 s into run 3, and ping stopped about a minute later. The serial
+  log has nothing between the batch's `drop_caches` line and U-Boot SPL's `cold reset` after the long press: no
+  oops, no soft-lockup report. Same shape as the R151 freeze.
+- **Die temperature** went 59-82 °C over the runs (`thermal_zone0`, sampled at each run's start and end), and
+  the thermal cap kept the clock moving between 750 and 1500 MHz. The freezing run started at 65 °C.
+- **Result:** reproduced, but intermittent. With R151 that's 2 freezes in about 17 starts at all four kept
+  points, then 12 clean in batch C. A and B don't single out a point.
+
+Card restored: kept points applied, both sysctls back to 0, watchdog closed with the magic close, profiles and
+test files removed.
