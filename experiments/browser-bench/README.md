@@ -19,6 +19,12 @@ card, in the logged-in MATE session's display, over ssh. Results: `verification-
   and syncs a line per step to `~/r160.progress`, so after a freeze the last line shows the run
   it died in. It waits for the display first: after a reboot the session takes a while to come
   up, and until then `bmeasure.py` fails in seconds.
+  The watchdog reset is proven (R161): a freeze came back by itself, SPL printing `watchdog reset`.
+  A killed loop leaves the Falkon profile moved aside as `*.r160-<stamp>`.
+- `freeze-series.sh LABEL TOTAL [KHZ UV ...]` (development log R161) drives `freeze-loop.sh` from the
+  PC until TOTAL starts are done under one setting: after each watchdog reboot it puts the profile
+  back, reapplies the `pyra-undervolt set` pairs (a reboot brings the kept points back) and starts a
+  leg with the remaining count. Needs `PYRA_HOST`; keeps a per-leg tally in `LABEL.tally`.
 - `wtrace.sh NAME` starts Falkon with empty XDG directories under `/tmp/r151` and logs each new
   X window with its time for 20 s.
 

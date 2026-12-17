@@ -461,11 +461,19 @@ console showed nothing at all, no oops and no soft-lockup report, even with `ker
 CPU just stops, which points at voltage rather than software. In 16 starts at stock voltage it never froze.
 
 It is intermittent, so one clean batch proves little. At all four kept points it froze twice, then passed 12
-starts in a row. With only the three lower points kept it passed 8, and with only 1000 MHz kept it passed 12, so
-which point is too low is still open (measured 2026-12-16, `experiments/browser-bench/freeze-loop.sh`). The
-finder's stress-ng soak passed all four points. If you see hangs like this, run stock (`sudo pyra-undervolt
-off`) or give every point more margin. To test a change, run many batches with the SoC watchdog fed, the way
-`freeze-loop.sh` does, so a hang reboots by itself.
+starts in a row. With only the three lower points kept it passed 8, and with only 1000 MHz kept it passed 12
+(measured 2026-12-16). A 40-start series at all four kept points on 2026-12-17 froze once, in start 5, then
+passed the other 35. Together that's 3 freezes in about 58 starts, roughly 1 in 20, but the rate varies a lot
+between batches: 2 in the first 6 starts, then 1 in the next 52. At that rate a clean batch can't clear a
+point: an innocent point still passes 40 starts with a 13-37% chance (rate 1 in 20 to 1 in 40). Clearing one
+needs ~60-120 clean starts, about 1.5-3 hours per point. So which point is too low is still open. The 1000 MHz
+point is the first suspect, because it sits 50 mV below the chip's fused 1030 mV
+(`experiments/undervolt/README.md`). The finder's stress-ng soak passed all four points.
+
+If you see hangs like this, run stock (`sudo pyra-undervolt off`) or give every point more margin. To test a
+change, run long series with the SoC watchdog fed, the way `experiments/browser-bench/freeze-series.sh` does.
+A hang then reboots by itself in about a minute (seen 2026-12-17: U-Boot SPL prints `watchdog reset`), and the
+kept points come back with the boot.
 
 ---
 

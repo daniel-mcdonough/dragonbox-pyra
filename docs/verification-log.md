@@ -4801,3 +4801,26 @@ logged on the PC (1500000 baud), with a ping from the PC every 3 s.
 
 Card restored: kept points applied, both sysctls back to 0, watchdog closed with the magic close, profiles and
 test files removed.
+
+## 2026-12-17 — kept undervolt points over 40 Falkon starts (R161)
+
+Card and load as in R160: the r8 release card, `5.6.19-m4-kbdled-sched`, the finder's four kept points (250 MHz
+680 mV, 500 MHz 780 mV, 750 MHz 880 mV, 1000 MHz 980 mV), warm Falkon starts on live Wikipedia "OMAP", 90 s each,
+the SoC watchdog fed, `kernel.softlockup_panic=1 kernel.panic=10`. `experiments/browser-bench/freeze-series.sh
+kept 40` resumed the series after the reboot. Serial console logged on the PC at 1500000 baud.
+
+| leg | starts | result |
+|---|---|---|
+| 1 | 5 | runs 1-4 clean, **froze in run 5** (began at 64 °C, 875 MHz) |
+| 2 | 35 | 35 clean |
+
+- **The watchdog recovered it:** the card was back about 2.5 min after run 5 began, without a long press. SPL
+  printed `cold reset` / `watchdog reset`, and the kept points were applied again at boot. Before SPL the serial
+  log has nothing: no oops, no soft-lockup report. Same shape as R151 and R160.
+- **Die temperature** at the run ends was 70-81 °C (`thermal_zone0`).
+- **Result:** 1 freeze in 40 starts at all four kept points. With R151 and R160 that's 3 in about 58 (~1 in 20,
+  estimated from these counts). That rate is too low for 40-start splits to single out a point, so none were
+  run (`troubleshooting.md`, kept-undervolt section).
+
+Card restored: kept points applied, both sysctls back to 0, watchdog closed, Falkon profile restored.
+
