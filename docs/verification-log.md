@@ -4845,3 +4845,18 @@ the chip's fused 1030 mV instead of the kept 980 mV (`freeze-series.sh f1000 120
 Card left with the three lower kept points and 1000 MHz at 1030 mV until the next boot (the kept result is
 unchanged; raising it for good is the owner's call). Sysctls back to 0, watchdog closed, Falkon profile restored.
 
+
+## 2026-12-18 — the undervolt finder stops at the fuse (R163)
+
+Release card, `5.6.19-m4-kbdled-sched`, on the charger (89%), `device/pyra-undervolt-find` from e18cc2f installed
+by hand. The card's results and candidate were copied aside first and put back after (`diff -r` identical).
+
+- **`status` with the owner's kept result:** the table as before, then a warning that the kept 1000 MHz 980 mV is
+  under the chip's fuse (1030 mV), with `forget 1000` and `run 1000` as the way back.
+- **`run -y 1000` with the old results** (under `systemd-run`): "test range 1050 to 1030 mV (the chip's fuse)",
+  then the earlier 980 mV refused and the point skipped; the candidate it wrote left 1000 MHz out.
+- **`run -y 1000` from empty results** (`STEP_S=20 HOP_S=8 SOAK_S=40`, under `systemd-run`): steps 1050, 1040,
+  1030 mV clean (die 56-60 °C), no step below; soak at 1030 clean (62 °C); candidate `1000000:1030000`. Governor
+  back to ondemand, `kernel.panic` 0, no stress-ng left, 1000 MHz back at its live 1030 mV. `discard` dropped it.
+- **Not run on the device:** `keep` with a sub-fuse point in the candidate (it would replace the owner's kept
+  result).
