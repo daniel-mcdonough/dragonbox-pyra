@@ -225,6 +225,11 @@ prove a point holds under a mixed load. A phase that could catch this (idle-to-b
 clock ramping from the lowest point) isn't written yet, because nothing shows which part of the browser
 load triggers the hang.
 
+**The point is 1000 MHz at 980 mV** (development log R162, 2026-12-17). With 1000 MHz at its fused 1030 mV and
+the other three kept, 120 Falkon starts passed without a freeze (`docs/verification-log.md`). So on this unit
+the finder's 1000 MHz result, the only one under a fuse, is the one the browser load breaks; the stress-ng
+soak can't see the fuse's margin there.
+
 ## Other units, from the forum (2024)
 
 Not measured here; claims from Askarus's 2024 runs on the vendor OS, worth

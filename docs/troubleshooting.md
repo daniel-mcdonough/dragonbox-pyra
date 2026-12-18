@@ -466,9 +466,17 @@ starts in a row. With only the three lower points kept it passed 8, and with onl
 passed the other 35. Together that's 3 freezes in about 58 starts, roughly 1 in 20, but the rate varies a lot
 between batches: 2 in the first 6 starts, then 1 in the next 52. At that rate a clean batch can't clear a
 point: an innocent point still passes 40 starts with a 13-37% chance (rate 1 in 20 to 1 in 40). Clearing one
-needs ~60-120 clean starts, about 1.5-3 hours per point. So which point is too low is still open. The 1000 MHz
-point is the first suspect, because it sits 50 mV below the chip's fused 1030 mV
-(`experiments/undervolt/README.md`). The finder's stress-ng soak passed all four points.
+needs ~60-120 clean starts, about 1.5-3 hours per point. The finder's stress-ng soak passed all four points.
+
+**The 1000 MHz point is the one.** On 2026-12-17 the same series ran 120 starts with 1000 MHz raised to the
+chip's fused 1030 mV and the three lower points kept: 0 freezes. If 1000 MHz were innocent, 120 clean starts
+would come up only ~5% of the time at 1 in 40, ~0.2% at 1 in 20 (estimated from the rates above). The same 120
+starts clear the three lower points as far as this load goes. The kept 980 mV sat 50 mV below the fuse
+(`experiments/undervolt/README.md`), so on this unit 1000 MHz needs its fused voltage:
+
+    sudo pyra-undervolt set 1000000 fused   # on the fly
+    sudo pyra-undervolt-find forget 1000    # for good: 1000 MHz back to the table's 1050 mV
+    # or, for the fuse for good: forget 1000, then POINTS="1000000:fused" in /etc/default/pyra-undervolt
 
 If you see hangs like this, run stock (`sudo pyra-undervolt off`) or give every point more margin. To test a
 change, run long series with the SoC watchdog fed, the way `experiments/browser-bench/freeze-series.sh` does.

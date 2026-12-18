@@ -4824,3 +4824,24 @@ kept 40` resumed the series after the reboot. Serial console logged on the PC at
 
 Card restored: kept points applied, both sysctls back to 0, watchdog closed, Falkon profile restored.
 
+## 2026-12-17 — 1000 MHz at its fused voltage over 120 Falkon starts (R162)
+
+Card and load as in R161: the r8 release card, `5.6.19-m4-kbdled-sched`, warm Falkon starts on live Wikipedia
+"OMAP", 90 s each, the SoC watchdog fed, `kernel.softlockup_panic=1 kernel.panic=10`, serial console logged on
+the PC. The three lower kept points stayed (250 MHz 680 mV, 500 MHz 780 mV, 750 MHz 880 mV); 1000 MHz was set to
+the chip's fused 1030 mV instead of the kept 980 mV (`freeze-series.sh f1000 120 1000000 1030000`).
+
+| leg | starts | result |
+|---|---|---|
+| 1 | 120 | 120 clean, no reboot (5 h 40 min uptime at the end) |
+
+- **Load held:** CPU use 60-90 s into each start was 62-69%, as in R161, including while the MATE screen lock was
+  up (the owner unlocked it now and then). Die temperature at the run ends 63-83 °C (`thermal_zone0`).
+- **Serial:** only `dmtimer posted=0` and the DSI `VC busy` lines on blank/unblank, both known.
+- **Result:** 0 freezes in 120 starts. At the kept points' rate (1 in 20-40) an innocent 1000 MHz point would
+  pass 120 with ~0.2-5% (estimated), so the kept 1000 MHz 980 mV point causes the freeze, and the lower three
+  pass this load.
+
+Card left with the three lower kept points and 1000 MHz at 1030 mV until the next boot (the kept result is
+unchanged; raising it for good is the owner's call). Sysctls back to 0, watchdog closed, Falkon profile restored.
+
