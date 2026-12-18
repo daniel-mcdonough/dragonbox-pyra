@@ -122,7 +122,8 @@ fused`, or `KHZ:fused` in `POINTS`, applies one. On the release card (kernel r5,
 with a taint warning): 1210 mV at 1500 and any change at 1250 were refused; `smps123` read 1030000 at 1000 MHz
 and 1220000 at 1500, every other clock unchanged. `stress-ng --cpu 2 --cpu-method all --verify`, 180 s each,
 **0 failures at 1500 MHz** (pyra-thermal bounced it 1500/1250, die 60-79 °C) **and at 1000 MHz** (65-69 °C).
-`POINTS` defaults to both fused points since 2026-11-30 (owner).
+`POINTS` held both fused points from 2026-11-30; since 2026-12-01 it is empty in `device/pyra-undervolt`
+(stock by default, above), and a card has no `/etc/default/pyra-undervolt` unless its owner writes one.
 
 **Watts, 2026-11-30** (`fused/fusedwatts.sh`, analysed by `fused/fusedwatts.py`; on battery, both arms switched
 live, ABBA x2, stress-ng --verify running throughout: **0 failures in 22 + 18 min**, no kernel fault):
@@ -139,11 +140,13 @@ From V² the fused point is worth ~5% of the CPU's switching power at 1500, unde
 ## The floor finder (`device/pyra-undervolt-find`, R146 step 2, 2026-11-30)
 
 `sudo pyra-undervolt-find run [MHZ...]` (default 750 1000; MHz or kHz) steps each point at or below 1000 MHz down
-from the table in 10 mV steps to the module's floor. Each step: pinned, `stress-ng --cpu 2 --cpu-method all
+from the table in 10 mV steps to the module's floor, **and never below the chip's fused voltage** where the
+point has one (`parameters/fused`; 1000 MHz, 1030 mV here; since R163, 2026-12-18, for the reason at the end of
+this section). Each step: pinned, `stress-ng --cpu 2 --cpu-method all
 --verify` for `STEP_S` (120 s), then `HOP_S` (60 s) more with the clock hopping to the neighbours every second.
 A step fails on a stress-ng error, a new oops line in the kernel log, or a crash; it is not counted if the
 thermal cap kept the clock off the point more than 10% of the time. The last clean step plus `MARGIN`
-(30 mV) is soaked for `SOAK_S` (20 min, a hop every 30 s), 10 mV higher after each failed soak. The soaked
+(30 mV), or the fuse itself when the steps reach it clean, is soaked for `SOAK_S` (20 min, a hop every 30 s), 10 mV higher after each failed soak. The soaked
 voltages go to `/var/lib/pyra-undervolt/found` with the kernel release; `pyra-undervolt apply` lays them over
 `POINTS` on that kernel only (another kernel, e.g. one where `ti_abb` probes and body bias changes, starts
 over). A run itself changes nothing for good: at the end every point is back where it was and the result waits in
@@ -229,6 +232,15 @@ load triggers the hang.
 the other three kept, 120 Falkon starts passed without a freeze (`docs/verification-log.md`). So on this unit
 the finder's 1000 MHz result, the only one under a fuse, is the one the browser load breaks; the stress-ng
 soak can't see the fuse's margin there.
+
+**So the finder stops at the fuse** (R163, 2026-12-18). A step below a point's fuse is never tried; a point
+clean down to its fuse is soaked at the fuse, without the margin (TI's per-chip value already has one).
+Results from an older finder under a fuse are not used: `run` skips the point and says to `forget` it,
+`keep` leaves it out of what it keeps, and `status` warns about a kept one. Checked on the release card
+(5.6.19-m4-kbdled-sched, on the charger, `STEP_S=20 HOP_S=8 SOAK_S=40`, under `systemd-run`, from empty
+results): `run 1000` tested 1050, 1040 and 1030 mV (all clean, die 56-60 °C), soaked 1030 (clean, 62 °C) and
+proposed `1000000:1030000`; governor and `kernel.panic` restored; `discard`. With the earlier results in place,
+`run 1000` refused their 980 mV and `status` warned about the kept 980.
 
 ## Other units, from the forum (2024)
 

@@ -476,7 +476,8 @@ starts clear the three lower points as far as this load goes. The kept 980 mV sa
 
     sudo pyra-undervolt set 1000000 fused   # on the fly
     sudo pyra-undervolt-find forget 1000    # for good: 1000 MHz back to the table's 1050 mV
-    # or, for the fuse for good: forget 1000, then POINTS="1000000:fused" in /etc/default/pyra-undervolt
+    # or, for the fuse for good: forget 1000, then POINTS="1000000:fused" in /etc/default/pyra-undervolt,
+    # or forget 1000, then run 1000 again: the finder stops at the fuse since 2026-12-18
 
 If you see hangs like this, run stock (`sudo pyra-undervolt off`) or give every point more margin. To test a
 change, run long series with the SoC watchdog fed, the way `experiments/browser-bench/freeze-series.sh` does.

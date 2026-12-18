@@ -14,16 +14,19 @@
 # HOW A POINT IS TESTED
 #
 # From the table's voltage (a baseline that must pass) down to the module's
-# floor (100 mV under the device tree) in 10 mV steps. Each step: the CPU
+# floor (100 mV under the device tree) in 10 mV steps, never below the chip's
+# fused voltage where it has one (1000 MHz): a point under its fuse can pass
+# every step and soak here and still hang the Pyra under a browser load.
+# Each step: the CPU
 # pinned at the point, stress-ng --cpu-method all --verify on both cores for
 # STEP_S seconds, then HOP_S more with the clock hopping between the point and
 # its neighbours every second (the voltage changes on every hop; an undershoot
 # shows there). A step fails on a stress-ng error or wrong result, a new oops
 # in the kernel log, or a crash. It is not counted if the thermal cap kept the
 # clock off the point more than 10% of the time. The first failure ends the
-# point; the last clean step plus MARGIN is soaked for SOAK_S with the hops
-# every 30 s, and goes up 10 mV and soaks again until a soak is clean. That
-# voltage is the result.
+# point; the last clean step plus MARGIN (the fuse itself, if the steps got
+# down to it clean) is soaked for SOAK_S with the hops every 30 s, and goes up
+# 10 mV and soaks again until a soak is clean. That voltage is the result.
 #
 # CRASHES
 #
@@ -144,6 +147,16 @@ record() { echo "$*" >> $RES; sync; }
 dt_uv()   { awk -v k="$1" '$1 == k { print $2 }' $PARAM/table; }
 live_uv() { awk -v k="$1" '$1 == k { print $3 }' $PARAM/table; }
 
+# the chip's fused voltage for a point, empty where it has none; the lowest a
+# point is tested, from the module's floor and the fuse; whether UV is under it
+fused_uv() { [ -r $PARAM/fused ] && awk -v k="$1" '$1 == k { print $2 }' $PARAM/fused; }
+floor_uv() {
+	_fl=$(( $(dt_uv "$1") - FLOOR )) _fz=$(fused_uv "$1")
+	[ -n "$_fz" ] && [ "$_fz" -gt $_fl ] && _fl=$_fz
+	echo $_fl
+}
+under_fuse() { _fz=$(fused_uv "$1"); [ -n "$_fz" ] && [ "$2" -lt "$_fz" ]; }
+
 # the clocks either side of $1
 around() {
 	tr ' ' '\n' < $CPU/scaling_available_frequencies | grep . | sort -n |
@@ -184,11 +197,12 @@ soak_bad() {
 	results_for "$1" | awk '$3 == "soak" && ($4 == "fail" || $4 == "crash") && $2 > bad { bad = $2 } END { if (bad) print bad }'
 }
 
-# the soaked points in the results, "kHz:uV ..."
+# the soaked points in the results, "kHz:uV ...", leaving out any under a
+# fuse (an older finder went below it)
 soaked() {
 	pts=
 	for k in $(results_for '[0-9]*' | awk '{ print $1 }' | sort -un); do
-		v=$(soak_ok "$k") && [ -n "$v" ] && pts="$pts $k:$v"
+		v=$(soak_ok "$k") && [ -n "$v" ] && ! under_fuse "$k" "$v" && pts="$pts $k:$v"
 	done
 	echo "${pts# }"
 }
@@ -299,17 +313,27 @@ watchdog() {
 # rough length of a fresh run over $KHZS: every step down to the floor, one soak
 estimate() {
 	s=0
-	for k in $KHZS; do s=$((s + (FLOOR / STEP + 1) * (STEP_S + HOP_S) + SOAK_S + SOAK_S / 15)); done
+	for k in $KHZS; do
+		s=$((s + (($(dt_uv $k) - $(floor_uv $k)) / STEP + 1) * (STEP_S + HOP_S) + SOAK_S + SOAK_S / 15))
+	done
 	echo $s
 }
 
 find_point() {
 	khz=$1
-	dt=$(dt_uv "$khz")
-	floor=$((dt - FLOOR))
+	dt=$(dt_uv "$khz") fu=$(fused_uv "$khz") floor=$(floor_uv "$khz")
 	title "$(mhz "$khz") MHz"
-	info "${DIM}table $(mV "$dt") mV, test range $(mV "$dt") to $(mV "$floor") mV$OFF"
+	if [ "$floor" = "$fu" ]; then
+		info "${DIM}table $(mV "$dt") mV, test range $(mV "$dt") to $(mV "$floor") mV (the chip's fuse)$OFF"
+	else
+		info "${DIM}table $(mV "$dt") mV, test range $(mV "$dt") to $(mV "$floor") mV$OFF"
+	fi
 	if v=$(soak_ok "$khz") && [ -n "$v" ]; then
+		if under_fuse "$khz" "$v"; then
+			info "${YELLOW}An earlier run found $(mV "$v") mV, under the chip's fuse; not used."
+			info "To test it again down to the fuse: sudo $ME forget $(mhz "$khz"), then run.$OFF"
+			return 1
+		fi
 		info "done in an earlier run: $(mV "$v") mV"; return 0
 	fi
 	# the steps already done, then down until a failure or the floor
@@ -333,8 +357,11 @@ find_point() {
 		info "${RED}Failed even at the table voltage: something other than the voltage is wrong. Left alone.$OFF"
 		return 1
 	fi
-	# soak from the last clean step plus the margin, 10 mV up after each failure
+	# soak from the last clean step plus the margin, 10 mV up after each failure;
+	# clean down to the fuse, the soak starts at the fuse: TI's per-chip value
+	# already carries its margin, and the steps found no edge above it
 	s=$((lc + MARGIN))
+	[ -n "$fu" ] && [ "$lc" -le "$fu" ] && s=$fu
 	b=$(soak_bad "$khz"); [ -n "$b" ] && [ $((b + STEP)) -gt $s ] && s=$((b + STEP))
 	results_for "$khz" | awk '$3 == "soak"' | while read -r _ u _ r; do
 		step_line "soak at $(mV "$u") mV" "$r"
@@ -384,6 +411,7 @@ summary() {
 	printf '  %s%-10s %8s %8s %8s%s\n' "$DIM" Point Table Result Change "$OFF"
 	for khz in $KHZS; do
 		v=$(soak_ok "$khz"); dt=$(dt_uv "$khz")
+		[ -n "$v" ] && under_fuse "$khz" "$v" && v=
 		if [ -n "$v" ]; then
 			printf '  %-10s %5d mV %5d mV %5d mV\n' "$(mhz $khz) MHz" "$(mV $dt)" "$(mV $v)" "-$(mV $((dt - v)))"
 		else
@@ -450,7 +478,7 @@ run() {
 	field "Kernel" "$REL"
 	field "Clocks" "$(clock_list)"
 	field "Each step" "$(duration $STEP_S) under load, then $(duration $HOP_S) of clock changes"
-	field "Soak" "$(duration $SOAK_S) at the lowest clean step + $(mV $MARGIN) mV"
+	field "Soak" "$(duration $SOAK_S) at the lowest clean step + $(mV $MARGIN) mV, or at the fuse"
 	field "Started" "$(date '+%H:%M'), about $(duration "$(estimate)") for a fresh run"
 	[ -n "$LIVE" ] && info "${DIM}Ctrl-C stops the test and puts everything back.$OFF"
 	for khz in $KHZS; do find_point "$khz"; done
@@ -462,7 +490,19 @@ run() {
 keep() {
 	[ -f $CAND ] || die "there is no result to keep: run '$ME run' first"
 	[ "$(kernel_of $CAND)" = "$REL" ] || die "the result is for kernel $(kernel_of $CAND), this is $REL: run the test again"
-	cp $CAND $FOUND.new && mv $FOUND.new $FOUND && sync
+	[ -d $PARAM ] || $UV load > /dev/null 2>&1
+	# a candidate from an older finder can hold a point under its fuse
+	pts=
+	for p in $(points_in $CAND); do
+		k=${p%%:*} v=${p#*:}
+		if under_fuse "$k" "$v"; then
+			warn "$(mhz $k) MHz at $(mV $v) mV is under the chip's fuse ($(mV "$(fused_uv $k)") mV): not kept."
+		else
+			pts="$pts $p"
+		fi
+	done
+	[ -n "$pts" ] || die "nothing in the result can be kept: run '$ME run' again"
+	write_points $FOUND "${pts# }"
 	rm -f $CAND
 	systemctl enable -q pyra-undervolt.service 2>/dev/null || true
 	$UV apply > /dev/null
@@ -495,6 +535,14 @@ status() {
 		use=$(live_uv "$khz")
 		printf '  %-10s %8s %10s %10s %8s %8s\n' "$(mhz $khz) MHz" "$(mV_or_dash "$dt")" \
 			"$(mV_or_dash "$lc")" "$(mV_or_dash "$f")" "$(mV_or_dash "$r")" "$(mV_or_dash "$use")"
+	done
+	for p in $(points_in $FOUND); do
+		k=${p%%:*} v=${p#*:}
+		under_fuse "$k" "$v" || continue
+		echo
+		info "${YELLOW}The kept $(mhz $k) MHz, $(mV $v) mV, is under the chip's fuse ($(mV "$(fused_uv $k)") mV)."
+		info "It passed the soak but can hang the Pyra under a mixed load such as a browser."
+		info "Test it again down to the fuse: sudo $ME forget $(mhz $k), then sudo $ME run $(mhz $k)$OFF"
 	done
 	if [ -f $CAND ] && [ "$(points_in $CAND)" != "$(points_in $FOUND 2>/dev/null)" ]; then
 		echo
