@@ -198,6 +198,11 @@ fi
 for u in rescue emergency; do
     grep -qx 'Environment=SYSTEMD_SULOGIN_FORCE=1' "/etc/systemd/system/$u.service.d/pyra-sulogin-force.conf" 2>/dev/null \
         && pass "fix2: $u.service has the sulogin-force drop-in" || fail "fix2: $u.service lacks the sulogin-force drop-in"
+    # From the desktop: wait for X to stop, then tty1 (X leaves tty7 unusable).
+    [[ " $(systemctl show -p After --value $u.service) " == *" lightdm.service "* ]] \
+        && grep -qx 'ExecStartPre=-/usr/bin/chvt 1' "/etc/systemd/system/$u.service.d/pyra-sulogin-force.conf" 2>/dev/null \
+        && pass "fix2: $u.service waits for lightdm to stop and opens on tty1" \
+        || fail "fix2: $u.service may start on X's tty7 (no After=display-manager.service or chvt 1)"
 done
 
 head_ "How it was prepared (fix 31)"

@@ -151,6 +151,14 @@ the user root without the user's password. Prep now locks root in every mode
 set `SYSTEMD_SULOGIN_FORCE=1`. A boot that fails into one of them gets a root
 shell on the console with no password. That gives nothing that holding the
 card doesn't already give. Recovery: `troubleshooting.md`, "Root is locked".
+The same drop-ins order the shells after `display-manager.service` and run
+`chvt 1` first. Without that, `sudo systemctl rescue` from the desktop started
+sulogin on X's tty7 while X was still stopping (r11, 2026-12-20), with tty7
+still in X's graphics mode and its keyboard off. The shell was there but
+couldn't be seen or typed into, and Ctrl+Alt+F7 did nothing. The screen kept
+the old boot status line. (Xorg also aborts on every exit, a double free in the
+display driver, `troubleshooting.md`; that abort is not what hid the shell: X
+puts the VT back in text mode before it dies.)
 The selftest (476 passed, 2026-11-23) asserts root locked after a plain run and after `--release`, the
 two drop-ins installed, and that a second run reports root already locked.
 
