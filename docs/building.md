@@ -165,8 +165,9 @@ itself.
 **Nothing here patches it, and the machine does not run this build.** The
 installed driver is the distribution package from the Pyra repository, and it
 is meant to stay that way; this target exists so that future work has a way in.
-The fix this project made for the display driver is a configuration change,
-fix 4, which disables the GLX extension. If you are trying to reproduce the
+The fix this project made for the X server's startup crash is a configuration
+change, fix 39, which gives the X server glvnd's `libEGL` (fix 4 turned GLX off
+before it). If you are trying to reproduce the
 machine rather than experiment on it, skip this section entirely.
 Checked on 2026-09-11: `omap5_drv.so` on the device is the 2023 file from
 `xserver-xorg-video-armsoc-omap5 0.6`, not the one built here.

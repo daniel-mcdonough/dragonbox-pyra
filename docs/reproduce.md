@@ -16,7 +16,7 @@ spine, and it points at the other documents rather than repeating them.
 | Part | What it is | Where it comes from |
 | --- | --- | --- |
 | Rootfs | The Pyra project's trixie image, grown onto the whole card | `procedure.md` sections 1 to 3 |
-| Thirty-eight fixes | Xorg, first-run wizard, nubs, GLX, USB hub, the thermal daemon's broken cap and its ladder, charging, sound, the greeter, GL init, the volume wheel, Qt's GLES2, the late root mount, the Fn keyboard-light keys, the governor's `sampling_down_factor`, the PulseAudio script chosen per kernel, the keyboard's manual rescue, the shipped kernel, MATE's hold on the keyboard light, the SGX driver's double close, the brightness applet and idle dimmer, the shared ssh host keys and machine-id, shutdown at critical battery, the login wait, the Pyra settings app, the sound icon, the Fn symbols, the input daemon's key names and nub deadzone, the touchscreen's calibration and jitter, a bug-report tool, the DBP Installer, a release card's first-boot password, GTK 4's crashing GL renderer, the volume wheel after rescue mode, the shipped kernel's initrd after an upgrade, `libGL` without GLX, mpv's crashing output (`docs/fixes.md`) | `pc/pyra-trixie-prep.sh`, applied offline |
+| Thirty-nine fixes | Xorg, first-run wizard, nubs, GLX, USB hub, the thermal daemon's broken cap and its ladder, charging, sound, the greeter, GL init, the volume wheel, Qt's GLES2, the late root mount, the Fn keyboard-light keys, the governor's `sampling_down_factor`, the PulseAudio script chosen per kernel, the keyboard's manual rescue, the shipped kernel, MATE's hold on the keyboard light, the SGX driver's double close, the brightness applet and idle dimmer, the shared ssh host keys and machine-id, shutdown at critical battery, the login wait, the Pyra settings app, the sound icon, the Fn symbols, the input daemon's key names and nub deadzone, the touchscreen's calibration and jitter, a bug-report tool, the DBP Installer, a release card's first-boot password, GTK 4's crashing GL renderer, the volume wheel after rescue mode, the shipped kernel's initrd after an upgrade, `libGL` without GLX, mpv's crashing output, the X server's software GLX (`docs/fixes.md`) | `pc/pyra-trixie-prep.sh`, applied offline |
 | Kernel | `5.6.19-m4-kbdled`, the shipped kernel: the stock pyradef source plus `patches/`, the AESS audio path and headphone jack, the SGX idle fix, the intermediate CPU steps (no overclock) and the keyboard light as an LED (`docs/kernel-changes.md`) | prep's fix 19 installs it (release `kernel-5.6.19-r5`); `pc/pyra-crossbuild.sh kernel-m4-kbdled` builds it |
 | X display driver | **Stock**, unmodified, from the Pyra repository | nothing to build |
 | Helpers | Boot selector, kernel installer, suspend test, hang trap, profilers, governor sweep, thermal probe and ladder fix | `pc/pyra-push-helpers.sh`, or `device/pyra-install-helpers.sh` on the device |
@@ -28,9 +28,9 @@ that is easy to mistake for a step. `pc/pyra-crossbuild.sh ddx` compiles
 `xserver-xorg-video-armsoc-omap5` from source in a container, and it works,
 but nothing here patches it and the machine runs the distribution package. The
 build target exists for future work above the ioctl layer, such as
-instrumenting the modeset. The fix this project made for the display driver is
-a configuration change, fix 4, which disables the GLX extension and is applied
-to the card by the prep script.
+instrumenting the modeset. The fix this project made for the X server's startup
+crash is a configuration change, fix 39, which gives the X server glvnd's
+`libEGL` and is applied to the card by the prep script.
 
 ---
 
@@ -39,7 +39,7 @@ to the card by the prep script.
 ### 1. Get a working desktop
 
 Follow `procedure.md` sections 0 to 6. At the end of it the machine boots to
-MATE, the rootfs fills the card, and the thirty-eight fixes are in place. Do not
+MATE, the rootfs fills the card, and the thirty-nine fixes are in place. Do not
 continue until section 6 passes.
 
 Optional, and much easier done now than later: `procedure.md` section 7 sets

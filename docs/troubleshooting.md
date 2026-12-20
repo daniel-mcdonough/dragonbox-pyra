@@ -64,9 +64,20 @@ Pull the card, mount it, and read `/usr/bin/pyra-first-run.sh` to find the
 actual guard condition.
 
 **X still segfaults / lightdm fails and there is no desktop.** Read
-`/var/log/Xorg.0.log`. If you see any `AIGLX` line, fix 4 is not in effect:
-check that `/etc/X11/xorg.conf.d/20-pyra-glx.conf` exists and disables the GLX
-extension. Do not chase the `armsoc_dri.so` symlink — it cannot fix this, for
+`/var/log/Xorg.0.log`. Two `AIGLX error` lines about `armsoc` are normal. A
+`Segmentation fault at address 0x0` right after them means the X server got
+the SGX blob's `libEGL.so.1` (fix 39): check that
+`/usr/local/lib/pyra-xorg/libEGL.so.1` and `libGL.so.1` link glvnd's in
+`/usr/lib/arm-linux-gnueabihf/`, and that
+`/etc/lightdm/lightdm.conf.d/91-pyra-xorg-glx.conf` is the last lightdm file
+to set `xserver-command`. An X started by `startx` doesn't get that directory;
+start it with `LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg`. To get a desktop
+back at once, turn GLX off with fix 4's file:
+
+    printf 'Section "Extensions"\n    Option "GLX" "Disable"\nEndSection\n' |
+        sudo tee /etc/X11/xorg.conf.d/20-pyra-glx.conf
+
+Do not chase the `armsoc_dri.so` symlink — it cannot fix this, for
 the reasons under fix 1. `/var/log/lightdm/lightdm.log` and
 `/var/log/lightdm/x-0.log` tell you whether lightdm or X is the one failing.
 

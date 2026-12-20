@@ -212,8 +212,10 @@ package image is read-only, but if the launcher puts `<union>/lib` on
 
 ## A DBP that needs GLX
 
-Fix 4 turns GLX off, so a DBP that runs desktop GL without the `gl4es` wrapper
-doesn't start at all (on bookworm it ran slowly). Start its launcher as
+Since fix 37 a DBP that links `libGL` gets gl4es without the wrapper, and since
+fix 39 one that misses gl4es gets mesa's software GLX rather than no window.
+On a card with fix 4 instead (GLX off), a DBP that runs desktop GL without the
+`gl4es` wrapper doesn't start at all (on bookworm it ran slowly). Start its launcher as
 `gl4es /usr/local/games/<Exec>`: `dbp-run` passes the environment on (checked
 2026-11-21 with Ice Field Frenzy). [gl4es.md](gl4es.md), "Programs that need
 GLX", has the messages and the one game that needed more.
@@ -221,7 +223,7 @@ GLX", has the messages and the one game that needed more.
 A DBP that bundles gl4es's `libGL.so.1` in its own `lib/` doesn't need the
 wrapper. Heart of the Alien Redux 1.2.4.4 does this: its SDL2 window rendered
 on the SGX through the bundled gl4es, `libEGL` and `libGLESv2`, with GLX off
-(2026-11-26, `/proc/<pid>/maps`; `verification-log.md`, R119).
+at the time (2026-11-26, `/proc/<pid>/maps`; `verification-log.md`, R119).
 
 ## DBPs that need your own game data
 

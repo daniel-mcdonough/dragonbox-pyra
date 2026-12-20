@@ -37,10 +37,11 @@ driver, does not find it, and falls back to software GLX:
 
 The client side asks Mesa for `omapdrm_dri.so`, which bookworm does not ship
 either, and settles on `llvmpipe (LLVM 15.0.6, 128 bits)`, Mesa 22.3.6,
-`Accelerated: no`, GL 4.5 core. On trixie the same missing-driver path
-crashes the server, which is why fix 4 turns GLX off
-(`reports/xorg-aiglx-dri2-null-deref.md`). This log is the bookworm evidence
-that report and `reports/mesa-dril-omapdrm-no-fallback.md` said they lacked.
+`Accelerated: no`, GL 4.5 core. On trixie the server got past the same
+AIGLX failure and then crashed in Mesa 25's DRISWRAST setup, which dlopens
+`libEGL.so.1` and gets the SGX blob's. Fix 39 cures it (development log §R164,
+`reports/mesa-dril-egl-null-platform-display.md`). Before that fix, fix 4
+turned GLX off.
 
 **Audio does not use the AESS.** The kernel has `CONFIG_SND_SOC_OMAP_AESS=y`
 and `401f1000.aess` registers as an ASoC component, but the card exposes one

@@ -1,4 +1,4 @@
-# The thirty-eight fixes, and what they actually do
+# The thirty-nine fixes, and what they actually do
 
 > **Type: reference.** How things are and why; not a procedure.
 
@@ -24,10 +24,10 @@ them out.
 
 | Fix | Kind | The proper fix | Drop it when | Draft report |
 | --- | --- | --- | --- | --- |
-| 1 | superseded by 4 | — | prep already removes it | — |
+| 1 | superseded by 39 | — | prep already removes it | — |
 | 2 | workaround | `pyra-first-run.sh` treats any dialog failure as "Shutdown" | the image's wizard handles a failed dialog | `pyra-image-first-run-wizard-shutdown.md` |
 | 3 | restores | the trixie `funkeymonkey-pyrainput` 0.1.19 package lacks `pyrainput.service` | the trixie package ships the unit | `pyra-funkeymonkey-missing-unit.md` |
-| 4 | workaround | Xorg crashes after the AIGLX probe fails; GLX is turned off to avoid it | Xorg or Mesa's software-GLX fallback is fixed | `xorg-aiglx-dri2-null-deref.md`, `mesa-dril-omapdrm-no-fallback.md` |
+| 4 | superseded by 39 | — (the lightdm data directory stays) | prep writes its GLX file only when fix 39 can't run | — |
 | 5 | workaround | the usb3503 driver or device tree should reset the hub on every boot | the kernel resets the hub itself (no patch yet) | `kernel-usb3503-warm-reboot-no-reset.md` (on hold) |
 | 6 | package fix | `pyra-hacks`: set the ceiling through sysfs, not `cpufreq-set` | `pyra-hacks` takes the patch, or the `0.38+pyraN` deb is installed | `pyra-hacks-thermal-daemon.md` |
 | 7 | package fix | `pyra-hacks`: the ladder's five decision faults | as fix 6 | `pyra-hacks-thermal-ladder.md` |
@@ -60,14 +60,15 @@ them out.
 | 34 | workaround | GTK 4's default GL renderer corrupts the heap on this card's EGL stack (GTK 4.18.6; cause not found) | a GTK 4 program draws with the variable unset | — |
 | 35 | package fix | `pyra-hacks`: `pyra_volumed.service` is wanted only by `sound.target`, which only udev starts; the fork's unit is wanted by `multi-user.target` too (`0.38+pyra6`) | as fix 6; prep only removes the drop-in an earlier run wrote | — |
 | 36 | project choice | — (`update-initramfs -u` rebuilds only the highest kernel version, and the stock kernel's sorts above the shipped one's) | the card stops carrying two kernels | — |
-| 37 | workaround | Xorg's GLX (fix 4), so mesa's `libGL` works again; gl4es would then be one choice among several, through the wrapper | fix 4 is dropped | — |
+| 37 | project choice | — (GL programs draw on the SGX through gl4es; the server's GLX, fix 39, is only the software fallback) | the DDK ships a desktop GL or a glvnd vendor | — |
 | 38 | workaround | mpv's GPU output needs a working Vulkan or EGL-on-X11 path; neither exists here (lavapipe crashes on armhf, the SGX blob's EGL refuses X11 or crashes from mpv's DRM context) | `mpv --no-config` plays without crashing | — |
+| 39 | workaround | Mesa's dril should check the EGL entry points it looks up; the DDK's `libEGL.so.1` shouldn't shadow glvnd's for every process (fix 13's cause) | Mesa's dril finds an EGL that can do GBM without help, or the DDK leaves the default loader path | `mesa-dril-egl-null-platform-display.md` |
 
 
-### Fix 1 — Xorg segfault at startup (SUPERSEDED, see fix 4)
+### Fix 1 — Xorg segfault at startup (SUPERSEDED, see fix 39)
 
-**This fix does not work. Keep reading only for the diagnosis; fix 4 is what
-you actually apply.** The prep script *removes* the symlink if it finds one: it
+**This fix does not work. Fix 39 is the cure; the diagnosis below was right
+about the symlink and wrong about the crash.** The prep script *removes* the symlink if it finds one: it
 solves nothing and only makes the Xorg log harder to read.
 
 Symptom as shipped:
@@ -106,18 +107,13 @@ Things that were tried on the device and did **not** work:
 | `Section "ServerFlags" Option "AIGLX" "off"` | No effect — the option no longer exists; the string is absent from the 21.1.16 binary |
 | `Section "Extensions" Option "DRI2" "Disable"` | No effect — does not stop the AIGLX probe |
 
-The shim is worth understanding because of *where* it fails. Once the symbol
-resolves, mesa's stub tries to build a gallium screen on the omapdrm fd and
-cannot, because there is no gallium driver for omapdrm and its software
-fallback does not take over. It returns failure, and Xorg 21.1.16 then
-segfaults.
-
-That is the actual bug, and it is bigger than the missing driver: **every**
-failure path in 21.1.16's AIGLX DRI2 probe NULL-derefs instead of returning
-cleanly. Xorg is supposed to fall back to software GLX when that probe fails,
-which is exactly what bookworm's 21.1.7 does with the identical missing driver.
-There is no way to make the probe *succeed* on this hardware, so the only
-remedy is to stop it running.
+The armsoc probe failing is not the fault: bookworm logs the same two AIGLX
+lines (`experiments/bookworm-baseline`) and goes on to software GLX. This
+section used to blame Xorg 21.1.16's error path, but the GLX code is the same as
+21.1.7's apart from one access check. A backtrace (2026-12-19) puts the crash in
+the next step, Mesa's DRISWRAST setup: `swrast_dri.so` dlopens `libEGL.so.1`,
+gets the SGX blob's, and calls a NULL `eglGetPlatformDisplayEXT`. Fix 39 has
+the details and the cure.
 
 ### Fix 2 — first-run wizard powers the unit off
 
@@ -201,7 +197,11 @@ them at the first suspend and never starts again. See `troubleshooting.md`.
 
 ---
 
-### Fix 4 — disable the GLX extension (this is the one that works)
+### Fix 4 — disable the GLX extension (SUPERSEDED, see fix 39)
+
+**Fix 39 replaced this on 2026-12-19.** Prep now writes this file only when
+the image lacks glvnd's `libEGL.so.1` or `libGL.so.1`, and fix 39 removes it
+otherwise. Fix 4 keeps only `/var/lib/lightdm/data` (end of this section).
 
     # /etc/X11/xorg.conf.d/20-pyra-glx.conf
     Section "Extensions"
@@ -234,14 +234,11 @@ Also remove the useless symlink from fix 1 while you are here:
 
     rm -f /usr/lib/arm-linux-gnueabihf/dri/armsoc_dri.so
 
-This is a workaround for an upstream Xorg bug and should be reverted whenever
-Debian ships a 21.1.x whose AIGLX probe fails gracefully, or whenever mesa
-grows an omapdrm-capable stub. Both are worth reporting:
+The upstream fault is Mesa's, not Xorg's (fix 39,
+`reports/mesa-dril-egl-null-platform-display.md`).
 
-- xorg-server: AIGLX DRI2 probe NULL-derefs on every failure path in 21.1.16
-  rather than returning NULL and falling back to swrast.
-- mesa: `libdril_dri.so` cannot create a screen for omapdrm and reports
-  `Error creating gpu or npu`.
+Prep also creates `/var/lib/lightdm/data`, owned by lightdm, because lightdm
+warns on every start without it. That half of fix 4 stays.
 
 ---
 
@@ -2593,8 +2590,9 @@ and a DBP started without the `gl4es` wrapper. SDL2's 2D renderer fails too, so
 an SDL2 program draws in software, GLES2 included: SDL loads `libGL` first,
 finds no GLX, and gives up on GL of any kind.
 
-**Cause.** Fix 4 turns off the X server's GLX, and Debian's `libGL` (glvnd)
-has nothing to talk to without it. gl4es, already in the image, does `glX*`
+**Cause.** Fix 4 turned off the X server's GLX, and Debian's `libGL` (glvnd)
+had nothing to talk to without it. (Fix 39 brings the server's GLX back, but
+only as software; gl4es draws on the SGX, ~860 vs ~95 `glxgears` FPS.) gl4es, already in the image, does `glX*`
 itself and draws on the SGX, but only for programs started through the
 `gl4es` wrapper.
 
@@ -2608,44 +2606,43 @@ itself and draws on the SGX, but only for programs started through the
   the directory in name order, so it comes after the SGX blob's
   `01_omap5-sgx-ddk-um-linux.conf` and before the multiarch directories.
   Prep runs the image's `ldconfig` and checks the cache.
-- `/etc/X11/xorg.conf.d/21-pyra-glx-module.conf` has `Section "Module"
-  Disable "glx"`. Xorg loads its glx module even with the extension off, and
-  the module links `libGL.so.1`. Without this, gl4es and the SGX blob load into
-  the X server, which runs as root. The desktop came up either way, but nothing
-  there should load the blob. With it, Xorg maps no GL library at all.
+- The X server's glx module links `libGL.so.1` too, and must not get gl4es:
+  that would load gl4es and the SGX blob into a root process. Until fix 39 this
+  fix shipped `/etc/X11/xorg.conf.d/21-pyra-glx-module.conf` (`Disable
+  "glx"`). Fix 39 now gives the server glvnd's `libGL` instead, and removes
+  that file.
 
 What changes, and what doesn't, is in `gl4es.md`, "System-wide". In short:
 `glxinfo`, `glxgears`, glmark2 and SDL2 programs run on the SGX, and SDL2's
 default renderer is 12× faster than before. Firefox ESR is unchanged. Qt6
-(Falkon) and mpv were broken before and stay broken (mpv: fix 38) (glvnd's
-`libGLX`/`libOpenGL`, and the blob's EGL). The cost: `libavdevice` links
+(Falkon) and mpv were broken before and stayed broken (glvnd's
+`libGLX`/`libOpenGL`, and the blob's EGL); fix 39 gives Qt6 software GLX, and
+fix 38 covers mpv. The cost: `libavdevice` links
 `libGL`, so every ffmpeg-based program loads gl4es at start, about 0.2 s
 (measured).
 
 The `gl4es` wrapper still works and is now redundant. A DBP launcher that puts
 its own `libGL.so.1` first with `LD_LIBRARY_PATH` still gets its own.
 
-The two files are `device/etc/ld.so.conf.d/02_pyra-gl4es.conf` and
-`device/etc/X11/xorg.conf.d/21-pyra-glx-module.conf`; prep installs them as
-they are. An apt upgrade keeps the fix: libc-bin's trigger reruns `ldconfig`,
+The file is `device/etc/ld.so.conf.d/02_pyra-gl4es.conf`; prep installs it
+as it is. An apt upgrade keeps the fix: libc-bin's trigger reruns `ldconfig`,
 which reads the same file, and a reinstall of `libgl-gl4es-pyra`, `libgl1` and
 `libglvnd0` left gl4es first (2026-12-15, `verification-log.md`), so it needs no
 dpkg guard. If `libgl-gl4es-pyra` is removed, the links dangle, `ldconfig`
 skips them, and programs get glvnd's `libGL` again, as before the fix.
 
 On a card prepared before this fix, `sudo ./pyra-install-helpers.sh` from the
-repository's `device` directory installs the two files, makes the links and
-runs `ldconfig`. `pyra-release-check` checks the result. By hand instead:
+repository's `device` directory installs the file, makes the links and
+runs `ldconfig` (and applies fix 39). `pyra-release-check` checks the result. By hand instead:
 
     sudo mkdir -p /usr/local/lib/pyra-gl4es
     sudo ln -s /usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1 /usr/local/lib/pyra-gl4es/libGL.so.1
     sudo ln -s /usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1 /usr/local/lib/pyra-gl4es/libGL.so
     echo /usr/local/lib/pyra-gl4es | sudo tee /etc/ld.so.conf.d/02_pyra-gl4es.conf
-    printf 'Section "Module"\n    Disable "glx"\nEndSection\n' | sudo tee /etc/X11/xorg.conf.d/21-pyra-glx-module.conf
     sudo ldconfig
 
-Then log out and back in, so the X server restarts without the module. To
-undo, remove the two files and run `sudo ldconfig`.
+Then apply fix 39 by hand as well, or the glx module puts gl4es into the X
+server at its next start. To undo, remove the file and run `sudo ldconfig`.
 
 **Checked** 2026-12-14 on the r8 card (`verification-log.md`), set up by hand
 as above: the program list in `gl4es.md`, X restarted with and without the
@@ -2695,6 +2692,106 @@ the file, or by hand:
 **Checked** 2026-12-15 on the r8 card (`verification-log.md`): mpv started from
 its desktop entry (`mpv --player-operation-mode=pseudo-gui`) in the MATE session
 played a 720p H.264 clip in a window with the right colors and sound.
+
+## Fix 39 — the X server's software GLX crashes it, so GLX was off
+
+**Symptom.** With GLX enabled (fix 4's file removed), X dies at startup:
+
+    (EE) AIGLX error: dlopen of .../dri/armsoc_dri.so failed (No such file or directory)
+    (EE) AIGLX error: unable to load driver armsoc
+    (EE) Segmentation fault at address 0x0
+
+Fix 4 hid this by turning GLX off. That left no CPU fallback for anything gl4es
+(fix 37) doesn't cover. Qt6 programs use glvnd's `libGLX`/`libOpenGL`, fall to
+EGL and crash (Falkon: EGL 3005, `qt-gles.md`). A program that loads mesa's
+`libGL` by full path fails. Wine's GL renderer has no GLX visual.
+
+**Cause.** The first two lines are harmless: there is no `armsoc_dri.so`, and
+bookworm logs the same two and carries on. The server then sets up software
+GLX (DRISWRAST) with mesa 25's `swrast_dri.so`, a `libdril_dri.so` stub. To
+list its configs, the stub dlopens `"libEGL.so.1"` and resolves
+`eglGetPlatformDisplayEXT` through it. `ld.so` finds the SGX blob's
+`libEGL.so.1` first, through the DDK's `01_` entry in `/etc/ld.so.conf.d`. The
+blob's EGL has no such function, the lookup returns NULL, and mesa calls it
+without checking. Backtrace (gdb, Debian's debuginfod):
+
+    #0  0x00000000 in ?? ()
+    #1  init_dri2_configs (fd=-1) at ../src/gallium/targets/dril/dril_target.c:372
+    #2  drilCreateNewScreen (...) at .../dril_target.c:455
+    #3  drilSWCreateNewScreen (...) at .../dril_target.c:500
+    #4  __glXDRIscreenProbe (pScreen=...) at ../../../../glx/glxdriswrast.c:448
+    #5  xorgGlxServerInit (...) at ../../../../glx/glxext.c:550
+
+Checked by changing only the X server's loader order (2026-12-19, r8 card):
+glvnd's `libGL.so.1` first still crashes, and so does `GBM_BACKEND=dri`.
+glvnd's `libEGL.so.1` first starts with `GLX: Initialized DRISWRAST GL
+provider`. Mesa's `main` still makes the unchecked call
+(`reports/mesa-dril-egl-null-platform-display.md`). Bookworm's mesa 22 has a
+real `swrast_dri.so` that loads no EGL, which is why bookworm has software GLX
+on the same blob.
+
+**Fix.** The X server alone gets glvnd's EGL and GL:
+
+- `/usr/local/lib/pyra-xorg/` holds `libEGL.so.1` and `libGL.so.1`, links to
+  glvnd's in `/usr/lib/arm-linux-gnueabihf/`. `libGL.so.1` is there because
+  the server's glx module links it, and fix 37 makes it gl4es everywhere
+  else. That would put gl4es and the SGX blob into a root process (fix 37's
+  old `Disable "glx"` file stopped this).
+- `/etc/lightdm/lightdm.conf.d/91-pyra-xorg-glx.conf`
+  (`device/etc/lightdm/lightdm.conf.d/`) sets `xserver-command=env
+  LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg X`. lightdm runs as root, so
+  `Xorg.wrap` keeps the variable.
+- Prep removes fix 4's `20-pyra-glx.conf` and fix 37's
+  `21-pyra-glx-module.conf`. If the image lacks glvnd's two libraries, it
+  writes fix 4's file instead and leaves the lightdm file out.
+
+Clients keep fix 37's order. A program that links `libGL` still gets gl4es on
+the SGX. Only what misses gl4es now lands on llvmpipe instead of failing.
+
+**What changes** (2026-12-19, r8 card with `-sched`, measured):
+
+| | GLX off (fix 4) | Fix 39 |
+| --- | --- | --- |
+| X server | starts, no GLX | starts; DRISWRAST 0.15 s after the AIGLX lines; maps glvnd's `libGL` only, no gl4es or blob |
+| `glxinfo -B`, `glxgears` (default `libGL`) | GL4ES 2.1, ~860 FPS | the same (858-864 FPS) |
+| the same through glvnd's `libGL` | `couldn't find RGB GLX visual` | llvmpipe, GL 4.5 compat, `glxgears` 90-102 FPS |
+| `glmark2 --visual-config stencil=8 -b build` | 435-438 | 432 |
+| `glmark2-es2 --visual-config stencil=8 -b build` (blob) | 437 | 431 |
+| SDL2 GL window, default renderer | GL4ES, `opengl` | the same |
+| Falkon 25.04 (Qt 6.8), no environment set | segfault, EGL 3005 | starts and draws pages; Qt on llvmpipe (`libGLX_mesa`, `libgallium` mapped) |
+| Firefox ESR | runs | runs |
+| Xorg RSS after login | 30.7 MB | 70.0 MB, of which 35 MB is `libLLVM`'s clean file pages |
+
+`mate-session-check-accelerated` now fails, since gl4es has no
+`GLX_EXT_texture_from_pixmap`. Nothing acts on it: fix 25 turns the session's
+check off, and mate-session only records the result. Falkon's Chromium GPU
+process logs `ContextResult::kTransientFailure` and composites in software.
+
+**Limits.** An X server started without lightdm (`startx`, `xinit`) doesn't
+get the directory and crashes with GLX on. Start it with
+`LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg`, or put fix 4's file back. Xorg
+aborts with signal 6 when lightdm stops it at logout or shutdown. That
+happens with GLX off too, and the session isn't affected.
+
+On a card prepared before this fix, `sudo ./pyra-install-helpers.sh` installs
+the lightdm file, makes the links and removes the two files. By hand:
+
+    sudo mkdir -p /usr/local/lib/pyra-xorg
+    sudo ln -s /usr/lib/arm-linux-gnueabihf/libEGL.so.1 /usr/local/lib/pyra-xorg/libEGL.so.1
+    sudo ln -s /usr/lib/arm-linux-gnueabihf/libGL.so.1 /usr/local/lib/pyra-xorg/libGL.so.1
+    printf '[Seat:*]\nxserver-command=env LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg X\n' |
+        sudo tee /etc/lightdm/lightdm.conf.d/91-pyra-xorg-glx.conf
+    sudo rm /etc/X11/xorg.conf.d/20-pyra-glx.conf /etc/X11/xorg.conf.d/21-pyra-glx-module.conf
+    sudo systemctl restart lightdm
+
+`pyra-release-check` checks the links, lightdm's last `xserver-command`, that
+neither file is there, the DRISWRAST line in `Xorg.0.log` and the server's
+maps. To undo, put fix 4's file back and remove the lightdm file.
+
+**Checked** 2026-12-19 on the r8 card (`verification-log.md`): by hand as
+above, lightdm restarted several times and a cold boot, each with
+the DRISWRAST line and the MATE session up; `pyra-release-check`'s fix 39
+section passed. `pyra-prep-selftest.sh` asserts prep's end state.
 
 ## Fixes 6, 7 and 12 as a package
 

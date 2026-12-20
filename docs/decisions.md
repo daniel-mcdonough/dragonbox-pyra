@@ -65,7 +65,7 @@ audio side of a move is `aess-letux-7.3.md`.
 "hardware Weston running with rotation", through gl4es on the SGX with
 Xwayland, with screenshots (2026-09-01,
 https://pyra-handheld.com/boards/posts/1726735/). The image keeps the vendor's
-X stack, which is what fixes 4 (GLX off) and 21 (the SGX's X window-system library)
+X stack, which is what fixes 39 (the X server's software GLX) and 21 (the SGX's X window-system library)
 were made for; a Weston session would need its own check of each.
 
 ---

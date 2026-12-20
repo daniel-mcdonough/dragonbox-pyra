@@ -300,21 +300,36 @@ for n in libGL.so.1 libGL.so; do
     c=$(ldconfig -p | awk -v n="$n" '$1==n{print $NF; exit}')
     [[ $c == "$D/$n" ]] && pass "fix37: ld.so's cache gives $n from $D" || fail "fix37: ld.so's cache gives $n from '${c:-nowhere}'"
 done
-grep -v '^#' /etc/X11/xorg.conf.d/21-pyra-glx-module.conf 2>/dev/null | grep -q 'Disable *"glx"' \
-    && pass "fix37: 21-pyra-glx-module.conf disables Xorg's glx module" || fail "fix37: no Disable \"glx\" in /etc/X11/xorg.conf.d/21-pyra-glx-module.conf"
-xp=$(pgrep -x Xorg | head -1)
-if [[ -z $xp ]]; then
-    skip "fix37: Xorg's libraries: no X server running"
-elif ! have_root; then
-    skip "fix37: Xorg's libraries: $NEEDROOT"
-elif xl=$(asroot grep -oE '[^ ]*(/libGL\.so[^ ]*|gl4es[^ ]*)$' "/proc/$xp/maps" | sort -u | paste -sd' '); [[ -z $xl ]]; then
-    pass "fix37: the X server (pid $xp) maps no libGL"
-else
-    fail "fix37: the X server (pid $xp) maps $xl (started before the glx module was disabled? log out and in)"
-fi
 
 head_ "mpv's default output (fix 38)"
 grep -qx 'vo=sdl' /etc/mpv/mpv.conf 2>/dev/null && pass "fix38: /etc/mpv/mpv.conf sets vo=sdl" || fail "fix38: no vo=sdl line in /etc/mpv/mpv.conf"
+
+head_ "The X server's GLX (fix 39)"
+X=/usr/local/lib/pyra-xorg M=/usr/lib/arm-linux-gnueabihf
+for n in libEGL.so.1 libGL.so.1; do
+    [[ $(readlink "$X/$n") == "$M/$n" && -e $X/$n ]] && pass "fix39: $X/$n links glvnd's" \
+        || fail "fix39: $X/$n is $(readlink "$X/$n" 2>/dev/null || echo missing), not a link to $M/$n"
+done
+got=$(grep -h '^[[:space:]]*xserver-command' /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.d/*.conf 2>/dev/null | tail -1 | tr -d ' ')
+[[ $got == "xserver-command=envLD_LIBRARY_PATH=${X}X" ]] && pass "fix39: lightdm starts X with $X first" \
+    || fail "fix39: lightdm's xserver-command is '${got:-unset}'"
+for c in 20-pyra-glx.conf 21-pyra-glx-module.conf; do
+    [[ ! -e /etc/X11/xorg.conf.d/$c ]] && pass "fix39: no $c" || fail "fix39: /etc/X11/xorg.conf.d/$c turns the X server's GLX off"
+done
+xp=$(pgrep -x Xorg | head -1)
+if [[ -z $xp ]]; then
+    skip "fix39: the X server: none running"
+else
+    grep -q 'GLX: Initialized DRISWRAST GL provider' /var/log/Xorg.0.log 2>/dev/null \
+        && pass "fix39: Xorg.0.log has the software GLX provider" || fail "fix39: Xorg.0.log has no 'GLX: Initialized DRISWRAST' (logged in since?)"
+    if ! have_root; then
+        skip "fix39: the X server's libraries: $NEEDROOT"
+    elif xl=$(asroot grep -oE '[^ ]*(gl4es|omap5-sgx-ddk)[^ ]*$' "/proc/$xp/maps" | sort -u | paste -sd' '); [[ -z $xl ]]; then
+        pass "fix39: the X server (pid $xp) maps neither gl4es nor the SGX blob"
+    else
+        fail "fix39: the X server (pid $xp) maps $xl"
+    fi
+fi
 
 head_ "Changes made on this card, not by prep"
 if have_root; then

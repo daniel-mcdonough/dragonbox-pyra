@@ -8,8 +8,8 @@ CPU ceiling 1.5 GHz, `ondemand` governor, 4 GB, no swap). Recorded in the develo
 **Use Firefox ESR:** `sudo apt install firefox-esr`. It is the only full browser
 in trixie's armhf archive that renders on this card as installed and gets security updates. NetSurf is a light second
 choice for pages that need little JavaScript. Chromium and Epiphany both start
-and then fail. Falkon runs only with Qt's GL turned off, and its engine
-gets no security updates (see "Falkon"). Dillo runs but shows a blank page on a modern site.
+and then fail. Falkon starts as installed since fix 39 (before it, only with
+Qt's GL turned off), and its engine gets no security updates (see "Falkon"). Dillo runs but shows a blank page on a modern site.
 
 A prepared card ships no browser and no `x-www-browser` alternative. Installing
 `firefox-esr` sets both.
@@ -57,6 +57,8 @@ It works, but it is not light:
   60 and 90 s after launch. The main process alone used 31% in `top`.
 - **Rendering is in software.** It maps mesa's `libGL`. Fix 4 removed GLX, so
   rendering falls back to the CPU. This was not confirmed in `about:support`.
+  (Measured before fixes 37 and 39, which change what Firefox's GL probe finds;
+  not re-measured.)
   Scrolling, video and WebGL were not measured.
 - **Watch the tab count.** About 450 MiB for one page is affordable in 4 GB with
   roughly 3.5 GB available at idle, but there is no swap, and the OOM killer
@@ -107,6 +109,12 @@ SQLite, and every library it needs resolves on trixie. Start it from the menu
   2026-09-10 and 2026-11-23.
 
 ### Falkon
+
+**Since fix 39 (2026-12-19) Falkon starts and draws pages with no environment
+set.** The X server's software GLX gives Qt6 llvmpipe (`qt-gles.md`). Checked
+with a local page on the r8 card. The measurements below are from before fix 39,
+with the software-mode env, and were not repeated. The env and the desktop-file
+copy are still what to use on a card without fix 39.
 
 Measured 2026-12-16 on the r8 release card (kernel `5.6.19-m4-kbdled-sched`,
 stock CPU voltages, the other settings as above), with Firefox ESR

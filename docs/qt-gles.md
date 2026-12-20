@@ -174,7 +174,8 @@ Per program, by name, deliberately.
 - **Programs that dlopen GLES2 themselves, or link the blob directly.** See the
   section above: `glmark2-es2` and `pyra-gles2-smoke.c` never had this problem,
   which is exactly why nothing warned about it.
-- **The X server's GLX**, which fix 4 disables and this does not restore.
+- **The X server's GLX**, which fix 39 turns back on (software); this shim has
+  nothing to do with it.
 
 ## Qt on this image, specifically
 
@@ -206,13 +207,20 @@ context, and the blob has only GLES:
     Segmentation fault
 
 `gl4es` doesn't help, with or without `QT_XCB_GL_INTEGRATION=xcb_glx`. Qt6 uses
-glvnd's `libGLX`/`libOpenGL`, gl4es ships only `libGL.so.1`, and the X server
-has no GLX (fix 4). `pyra-gles` doesn't help either, because Qt6 never loads
+glvnd's `libGLX`/`libOpenGL`, gl4es ships only `libGL.so.1`, and until fix 39
+the X server had no GLX (fix 4). `pyra-gles` doesn't help either, because Qt6 never loads
 `libGLESv2.so.2`. `QT_QUICK_BACKEND=software` and
 `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu` alone still crash, because the
 context attempt comes first.
 
-What works is turning Qt's GL off. Then WebEngine and Qt Quick draw in software:
+**Since fix 39 (2026-12-19) Falkon starts with no environment set.** The X
+server has software GLX again, so Qt6's GLX integration gets mesa's llvmpipe
+through glvnd (`libGLX_mesa` and `libgallium` mapped in Falkon) and pages
+draw. The Chromium GPU process still logs `ContextResult::kTransientFailure`
+and composites in software. Measured on the r8 card with a local page; speed
+not measured.
+
+Before fix 39, what worked was turning Qt's GL off. Then WebEngine and Qt Quick draw in software:
 
     QT_XCB_GL_INTEGRATION=none QT_QUICK_BACKEND=software \
       QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu falkon

@@ -256,5 +256,5 @@ device supports.
 | Already ships a GLES2 backend | **Small.** Mostly deployment and defaults |
 | 2D / software-rendered | **Small.** Watch allocations and readback |
 | x86 binary, dynamically linked, 2D | **box86**, untested beyond one early trial (`experiments/box86-wine`) |
-| x86 binary, needs Direct3D | **Blocked today** — Wine's 3D path needs desktop GLX, which fix 4 removes |
+| x86 binary, needs Direct3D | **Untested since fix 39** — Wine's 3D path needs desktop GLX, which fix 4 removed and fix 39 brings back in software (`known-limitations.md` §2.7) |
 | Needs more than ~3 GB in one process | **No.** 32-bit |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apply the thirty-eight known fixes to a freshly-written Debian 13 (trixie) Pyra SD card.
+# Apply the thirty-nine known fixes to a freshly-written Debian 13 (trixie) Pyra SD card.
 # Run against the MOUNTED rootfs partition, with the boot partition mounted at
 # its /boot, before the card's first boot.
 #
@@ -302,10 +302,10 @@ NOACCEL=etc/X11/Xsession.d/56pyra_mate-no-accel-check
 for f in "$UKUI_HIDE" "$NOACCEL"; do
     [[ -r $PAYLOADS/$f ]] || die "fix25: $(basename "$f") not found (looked in $PAYLOADS)"
 done
-# Fix 37's ld.so and Xorg files.
-for f in etc/ld.so.conf.d/02_pyra-gl4es.conf etc/X11/xorg.conf.d/21-pyra-glx-module.conf; do
-    [[ -r $PAYLOADS/$f ]] || die "fix37: $(basename "$f") not found (looked in $PAYLOADS)"
-done
+# Fix 37's ld.so file and fix 39's lightdm file.
+[[ -r $PAYLOADS/etc/ld.so.conf.d/02_pyra-gl4es.conf ]] || die "fix37: 02_pyra-gl4es.conf not found (looked in $PAYLOADS)"
+[[ -r $PAYLOADS/etc/lightdm/lightdm.conf.d/91-pyra-xorg-glx.conf ]] ||
+    die "fix39: 91-pyra-xorg-glx.conf not found (looked in $PAYLOADS)"
 # Fix 38's mpv default.
 [[ -r $PAYLOADS/etc/mpv/mpv.conf ]] || die "fix38: mpv.conf not found (looked in $PAYLOADS)"
 # Hiding the ukui agent is only safe with MATE's own agent there to take over,
@@ -969,48 +969,25 @@ echo
 # exports one entry point per driver name it was built for and "armsoc" is
 # not one of them, so the target of the symlink is irrelevant.
 #
-# The real bug is that 21.1.16's AIGLX probe NULL-derefs on every failure
-# path instead of falling back to software GLX the way bookworm's 21.1.7
-# does. So we stop the probe running at all — see fix 4 below.
+# The armsoc probe failing is harmless; bookworm logs the same two lines. The
+# segfault comes after it, in mesa's software GLX setup — see fix 39.
 #
 # Remove any symlink an earlier run of this script created: it does nothing,
 # and leaving it makes the Xorg log harder to read.
 
 if [[ -L $DRIDIR/armsoc_dri.so || -e $DRIDIR/armsoc_dri.so ]]; then
     rm -f "$DRIDIR/armsoc_dri.so"
-    ok "fix1: removed the ineffective armsoc_dri.so (superseded by fix 4)"
+    ok "fix1: removed the ineffective armsoc_dri.so (superseded by fix 39)"
 else
     ok "fix1: no armsoc_dri.so present, nothing to remove"
 fi
 
 ########################################################################
-# Fix 4 — disable the GLX extension so Xorg never runs the AIGLX probe
+# Fix 4 — the lightdm data directory (its GLX half is now fix 39)
 ########################################################################
-# Costs desktop GLX, which was always software rendered here anyway. Leaves
-# DRI3 and Present alone, so GLES2 through the SGX blob is unaffected.
-
-XCONFD=$ROOT/etc/X11/xorg.conf.d
-GLXCONF=$XCONFD/20-pyra-glx.conf
-if [[ ! -d $XCONFD ]]; then
-    warn "fix4: $XCONFD does not exist — creating it"
-    mkdir -p "$XCONFD"
-fi
-if [[ -f $GLXCONF ]] && grep -qi 'Option[[:space:]]*"GLX"[[:space:]]*"Disable"' "$GLXCONF"; then
-    ok "fix4: GLX already disabled in ${GLXCONF#$ROOT}"
-else
-    cat > "$GLXCONF" <<'EOF'
-# Xorg 21.1.16 segfaults in its AIGLX DRI2 probe on this hardware: the armsoc
-# DDX asks for a DRI driver mesa 25 does not provide, and the server's error
-# path NULL-derefs instead of falling back to software GLX. Disabling the GLX
-# extension stops the probe running. DRI3 and Present are unaffected, so the
-# SGX blob's GLES2 path still works. Revert when Xorg fixes the fallback.
-Section "Extensions"
-    Option "GLX" "Disable"
-EndSection
-EOF
-    chmod 0644 "$GLXCONF"
-    ok "fix4: wrote ${GLXCONF#$ROOT}"
-fi
+# Fix 4 used to turn the X server's GLX off to stop the startup segfault; fix
+# 39 cures the segfault and turns GLX back on, and writes fix 4's file itself
+# only when it can't.
 
 # lightdm warns on every start if this is missing. Cosmetic, but noisy.
 LDMDATA=$ROOT/var/lib/lightdm/data
@@ -2943,14 +2920,13 @@ fi
 # 02_pyra-gl4es.conf; ldconfig reads ld.so.conf.d in name order, so it comes
 # after the SGX blob's 01_ and before the multiarch directories. libGL.so is
 # linked too, because glmark2 dlopens that name first and finds glvnd's once
-# libgl-dev is installed. Xorg loads its glx module even with the extension
-# disabled, and the module links libGL.so.1, which would put gl4es and the blob
-# into the X server; Disable "glx" stops the load. Removing the two files and
-# running ldconfig gives mesa's libGL back.
+# libgl-dev is installed. The X server's glx module links libGL.so.1 too; fix
+# 39 gives the server glvnd's. Removing the file and running ldconfig gives
+# mesa's libGL back.
 
 GL4ES_LIB=/usr/lib/arm-linux-gnueabihf/gl4es/libGL.so.1
 GL4ES_DIR=/usr/local/lib/pyra-gl4es
-GL4ES_CONFS="etc/ld.so.conf.d/02_pyra-gl4es.conf etc/X11/xorg.conf.d/21-pyra-glx-module.conf"
+GL4ES_CONFS="etc/ld.so.conf.d/02_pyra-gl4es.conf"
 if [[ ! -f $ROOT$GL4ES_LIB ]]; then
     warn "fix37: no $GL4ES_LIB in the image (libgl-gl4es-pyra missing?); libGL stays mesa's"
 else
@@ -2963,7 +2939,7 @@ else
             ok "fix37: $GL4ES_DIR/$n links gl4es"
         fi
     done
-    # The same two files device/pyra-install-helpers.sh puts on a card prepared
+    # The same file device/pyra-install-helpers.sh puts on a card prepared
     # before this fix.
     for f in $GL4ES_CONFS; do
         if [[ -e $ROOT/$f ]] && cmp -s "$PAYLOADS/$f" "$ROOT/$f"; then
@@ -3003,6 +2979,67 @@ else
     VERB=$([[ -e $ROOT/$MPV_CONF ]] && echo updated || echo installed)
     install -D -m 0644 -o 0 -g 0 "$PAYLOADS/$MPV_CONF" "$ROOT/$MPV_CONF"
     ok "fix38: $VERB /$MPV_CONF (vo=sdl)"
+fi
+
+# ---------------------------------------------------------------------- fix 39
+#
+# The X server's software GLX (DRISWRAST) loads mesa 25's swrast_dri.so, which
+# dlopens "libEGL.so.1" to list its configs. ld.so finds the SGX blob's first
+# (its 01_ ld.so.conf.d entry), whose eglGetProcAddress has no
+# eglGetPlatformDisplayEXT, and mesa calls the NULL pointer: the "Segmentation
+# fault at address 0x0" after the harmless armsoc AIGLX lines (development log
+# §R164, fixes.md fix 39). Fix 4 hid it by turning GLX off, which left nothing
+# a CPU fallback: Qt6 (Falkon), anything that missed gl4es. Here the X server
+# alone gets glvnd's libEGL.so.1, and glvnd's libGL.so.1 for its glx module in
+# place of gl4es (fix 37), through LD_LIBRARY_PATH in lightdm's xserver-command.
+# Clients keep fix 37's order, so GL programs still get gl4es on the SGX. An X
+# started without lightdm (startx) doesn't get the directory; fix 4's file
+# would be needed there. Without glvnd's libraries in the image, GLX stays off.
+
+XGLX_DIR=/usr/local/lib/pyra-xorg
+XGLX_CONF=etc/lightdm/lightdm.conf.d/91-pyra-xorg-glx.conf
+XGLX_OFF="etc/X11/xorg.conf.d/20-pyra-glx.conf etc/X11/xorg.conf.d/21-pyra-glx-module.conf"
+MULTIARCH=/usr/lib/arm-linux-gnueabihf
+if [[ -e $ROOT$MULTIARCH/libEGL.so.1 && -e $ROOT$MULTIARCH/libGL.so.1 ]]; then
+    mkdir -p "$ROOT$XGLX_DIR"
+    for n in libEGL.so.1 libGL.so.1; do
+        if [[ $(readlink "$ROOT$XGLX_DIR/$n" 2>/dev/null) == "$MULTIARCH/$n" ]]; then
+            ok "fix39: $XGLX_DIR/$n already links glvnd's"
+        else
+            ln -sfn "$MULTIARCH/$n" "$ROOT$XGLX_DIR/$n"
+            ok "fix39: $XGLX_DIR/$n links glvnd's"
+        fi
+    done
+    if [[ -e $ROOT/$XGLX_CONF ]] && cmp -s "$PAYLOADS/$XGLX_CONF" "$ROOT/$XGLX_CONF"; then
+        ok "fix39: /$XGLX_CONF already up to date"
+    else
+        VERB=$([[ -e $ROOT/$XGLX_CONF ]] && echo updated || echo installed)
+        install -D -m 0644 -o 0 -g 0 "$PAYLOADS/$XGLX_CONF" "$ROOT/$XGLX_CONF"
+        ok "fix39: $VERB /$XGLX_CONF"
+    fi
+    # Fix 4's and fix 37's files, from an earlier run or an older card.
+    for f in $XGLX_OFF; do
+        if [[ -e $ROOT/$f ]]; then
+            rm -f -- "$ROOT/$f"
+            ok "fix39: removed /$f; the X server's GLX is on"
+        else
+            ok "fix39: no /$f; the X server's GLX is on"
+        fi
+    done
+else
+    warn "fix39: no glvnd libEGL.so.1/libGL.so.1 in the image; the X server's GLX stays off (fix 4)"
+    mkdir -p "$ROOT/etc/X11/xorg.conf.d"
+    cat > "$ROOT/etc/X11/xorg.conf.d/20-pyra-glx.conf" <<'EOF'
+# dragonbox-pyra prep, fix 4 (docs/fixes.md): without glvnd's libEGL for the X
+# server (fix 39), its software GLX setup finds the SGX blob's libEGL and
+# segfaults. GLX off stops it running. DRI3 and Present are unaffected.
+Section "Extensions"
+    Option "GLX" "Disable"
+EndSection
+EOF
+    chmod 0644 "$ROOT/etc/X11/xorg.conf.d/20-pyra-glx.conf"
+    rm -f -- "$ROOT/$XGLX_CONF"
+    ok "fix39: wrote /etc/X11/xorg.conf.d/20-pyra-glx.conf (GLX off)"
 fi
 
 # ------------------------------------------------------------------- release

@@ -1894,12 +1894,8 @@ same architecture. There is no mechanism by which it would be faster here, and
 the cost is running an unpackaged X server on a device whose display driver is
 an out-of-tree fork of `xf86-video-armsoc`.
 
-It is worth exactly one look for a different reason. Fix 4 exists because
-21.1.16's AIGLX DRI2 probe NULL-dereferences on every failure path, and that
-single bug costs this machine desktop GLX, which in turn is what blocks wine's
-3D renderer. If XLibre has fixed that probe, it retires fix 4 and unblocks
-wined3d. That is a correctness question with a real payoff, and it belongs in
-`fixes.md`, not here. Check the diff; do not port the server on spec.
+The other reason once given for a look, the startup crash with GLX on, was
+never the X server's: it is in Mesa's dril, and fix 39 cures it.
 
 **Stripping legacy code from X.** Dead code that is never called costs nothing
 at runtime. This is a build-size exercise wearing a performance costume.

@@ -115,7 +115,7 @@ pyra-gles2-smoke.c                  /usr/local/src/pyra                0644
 etc/initramfs-tools/scripts/init-top/pyra-fw-nofallback /etc/initramfs-tools/scripts/init-top 0755
 etc/initramfs-tools/scripts/init-top/pyra-settle-nudge  /etc/initramfs-tools/scripts/init-top 0755
 etc/ld.so.conf.d/02_pyra-gl4es.conf /etc/ld.so.conf.d                  0644
-etc/X11/xorg.conf.d/21-pyra-glx-module.conf /etc/X11/xorg.conf.d       0644
+etc/lightdm/lightdm.conf.d/91-pyra-xorg-glx.conf /etc/lightdm/lightdm.conf.d 0644
 etc/mpv/mpv.conf                    /etc/mpv                           0644
 "
 
@@ -407,9 +407,8 @@ else
 fi
 
 # ------------------------------------------------- gl4es is the libGL
-# Fix 37. The map has put 02_pyra-gl4es.conf in ld.so.conf.d and the Xorg
-# file that keeps the glx module out of the X server; this makes the two links
-# that file's directory holds and runs ldconfig, so gl4es's libGL.so.1 is the
+# Fix 37. The map has put 02_pyra-gl4es.conf in ld.so.conf.d; this makes the
+# two links that file's directory holds and runs ldconfig, so gl4es's libGL.so.1 is the
 # first in the cache. Without libgl-gl4es-pyra the directory stays empty and
 # ld.so finds glvnd's, as before. An apt upgrade keeps it: libc-bin's trigger
 # reruns ldconfig, which reads the same file, and gl4es's library keeps its path.
@@ -439,9 +438,43 @@ else
 	else
 		ldconfig
 		note "ran ldconfig; libGL.so.1 is now $(gl_first libGL.so.1)"
-		note "the X server drops its glx module at its next start: log out and back in"
 	fi
 fi
+
+# ------------------------------------------------- the X server's GLX
+# Fix 39. The map has put the lightdm file that starts X with
+# /usr/local/lib/pyra-xorg first; this makes that directory's two links to
+# glvnd's libraries and removes fix 4's and fix 37's files, which turn the
+# X server's GLX off. The links come first: without them, GLX on crashes X.
+say "the X server's software GLX (fix 39)"
+XGLX_DIR=/usr/local/lib/pyra-xorg
+MULTIARCH=/usr/lib/arm-linux-gnueabihf
+xglx_ok=1
+for n in libEGL.so.1 libGL.so.1; do
+	if [ ! -e "$MULTIARCH/$n" ]; then
+		note "NOT linked: no $MULTIARCH/$n"
+		xglx_ok=0
+	elif [ "$(readlink "$XGLX_DIR/$n" 2>/dev/null)" = "$MULTIARCH/$n" ]; then
+		note "same      $XGLX_DIR/$n -> $MULTIARCH/$n"
+	elif [ "$DRYRUN" = 1 ]; then
+		note "would link $XGLX_DIR/$n -> $MULTIARCH/$n"
+	else
+		install -d -m 0755 "$XGLX_DIR"
+		ln -sfn "$MULTIARCH/$n" "$XGLX_DIR/$n"
+		note "linked    $XGLX_DIR/$n -> $MULTIARCH/$n"
+	fi
+done
+for f in /etc/X11/xorg.conf.d/20-pyra-glx.conf /etc/X11/xorg.conf.d/21-pyra-glx-module.conf; do
+	[ -e "$f" ] || continue
+	if [ "$xglx_ok" = 0 ]; then
+		note "kept      $f (GLX stays off without the links)"
+	elif [ "$DRYRUN" = 1 ]; then
+		note "would remove $f"
+	else
+		rm -f -- "$f"
+		note "removed   $f; the X server's GLX is on from its next start: log out and back in"
+	fi
+done
 
 # -------------------------------------------------- moved to pyra-backlight
 # Earlier versions of this script installed the idle dimmer and the
@@ -568,8 +601,9 @@ In every kernel's initrd, two init-top hooks against a late root mount:
 
 and update_initramfs=all, so an apt upgrade rebuilds every one of them.
 
-gl4es is the libGL every program loads (fix 37), and the X server loads none
-from its next start on.
+gl4es is the libGL every program loads (fix 37). The X server gets glvnd's
+instead and turns its software GLX on from its next start (fix 39), so a
+program that misses gl4es, Qt6 among them, draws with llvmpipe.
 
 mpv, once installed, draws with its SDL output (fix 38); its default crashes.
 

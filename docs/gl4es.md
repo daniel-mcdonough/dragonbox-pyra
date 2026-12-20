@@ -4,9 +4,11 @@
 
 Tested 2026-09-09 on the running unit. Works.
 
-Fix 4 turns off the X server's GLX extension, so `libGL` from mesa is dead on
-this image: `glxinfo` says `couldn't find RGB GLX visual or fbconfig` and
-`glxgears` says `couldn't get an RGB, Double-buffered visual`.
+Until fix 39 (2026-12-19) the X server's GLX extension was off (fix 4), so
+`libGL` from mesa was dead on this image: `glxinfo` said `couldn't find RGB GLX
+visual or fbconfig` and `glxgears` said `couldn't get an RGB, Double-buffered
+visual`. Fix 39 brings GLX back, in software: mesa's `libGL` now gets llvmpipe,
+about a ninth of gl4es's speed ("Software GLX since fix 39" below).
 
 **gl4es gets desktop GL back, and gets it back on the SGX rather than in
 software.** It is already installed — `libgl-gl4es-pyra` 1.1.7.1 is in the
@@ -20,7 +22,7 @@ Since fix 37 the wrapper isn't needed: gl4es's `libGL.so.1` comes first for
 every program ("System-wide since fix 37" below).
 
 gl4es implements the `glX*` entry points itself and translates GL to GLES, so
-it never asks the X server for GLX and fix 4 does not affect it. It picks up
+it never asks the X server for GLX, and neither fix 4 nor fix 39 affects it. It picks up
 `libEGL.so` and `libGLESv2.so`, which `ldconfig` resolves to the DDK blob in
 `/opt/omap5-sgx-ddk-um-linux/lib/` rather than to mesa, so the translation
 lands on the hardware.
@@ -50,7 +52,7 @@ software rendered; gl4es is not.
 Since fix 37, gl4es's `libGL.so.1` is the one `ld.so` finds first, so a program
 that links `libGL` gets gl4es without the wrapper (`fixes.md`, fix 37, has the
 files and the commands for an older card). Before it, mesa's `libGL` came
-first and failed for every program, because fix 4 has turned GLX off. Checked
+first and failed for every program, because fix 4 had turned GLX off. Checked
 2026-12-14 on the r8 card, with the files set up by hand as in `fixes.md`, the
 same programs run before and after:
 
@@ -64,10 +66,10 @@ same programs run before and after:
 | Firefox ESR 153 | `glxtest`: `GLX extension missing` | `glxtest` sees GL4ES 2.1; starts and draws pages as before (WebGL not checked) |
 | GTK3 `GtkGLArea` (`gtk3-demo`, glarea) | no context | a context, but the demo's GLSL 1.30 shader does not compile on GL 2.1 |
 | MATE: `mate-session-check-accelerated` | `No hardware 3D support` | `GL4ES wrapper`; the session manager keeps gl4es loaded; panel, marco, caja don't load it |
-| Falkon 25.04 (Qt 6.8) | segfault, EGL 3005 | the same: Qt6 loads glvnd's `libGLX`/`libOpenGL`, never `libGL` (`qt-gles.md`); runs in software with Qt's GL off (`browsers.md`, "Falkon") |
+| Falkon 25.04 (Qt 6.8) | segfault, EGL 3005 | the same: Qt6 loads glvnd's `libGLX`/`libOpenGL`, never `libGL` (`qt-gles.md`). Since fix 39 it runs on llvmpipe (below) |
 | mpv 0.40 | segfault | the same. It has no GLX path: it crashes in lavapipe (Vulkan, the default) or in the blob's WSEGL from its DRM context. `--vo=sdl` plays on the SGX through gl4es (fix 38, below) |
 | GLU 9.0.2 (`experiments/glu` probe) | no context | draws when the program links `libGL`; if it dlopens `libGL` instead, GLU's calls are lost and `gluBuild2DMipmaps` segfaults ("GLU", below) |
-| X server | loads `libglx.so` and glvnd's `libGL` even with GLX off | loads no GL library (`Disable "glx"`) |
+| X server | loads `libglx.so` and glvnd's `libGL` even with GLX off | loaded no GL library (`Disable "glx"`); since fix 39 it loads glvnd's `libGL` on purpose |
 
 SDL numbers: `sdlprobe` (200 64×64 sprites per frame, 800×480, vsync off), 1.5
 GHz, SoC 73-74 °C, measured. With batching on (`SDL_RENDER_BATCHING=1`) the
@@ -153,11 +155,30 @@ case. For a DBP that is, `package.user_prerun` (`dbp.md`) can export
 
 gl4es's own package ships no GLU (`dpkg -L libgl-gl4es-pyra`).
 
+### Software GLX since fix 39
+
+Fix 39 turns the X server's GLX back on, with mesa's software provider
+(`fixes.md`, fix 39, has the crash and the cure). The ld.so order from fix 37
+is unchanged, so a program that links `libGL` still gets gl4es on the SGX.
+What changes is the fallback: a program that misses gl4es now gets llvmpipe
+instead of no window. Qt6 is the main case (Falkon runs with no environment
+set), and so is a program that loads mesa's `libGL` by full path.
+
+To run a program on mesa's software GL on purpose (a "mesa-only" DBP, or to
+compare), put glvnd's `libGL` first:
+
+    LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg glxinfo -B    # llvmpipe, GL 4.5
+
+That directory is the one fix 39 makes for the X server. Measured 2026-12-19
+(r8 card, `-sched`): `glxgears` 90-102 FPS on llvmpipe against 858-864 on gl4es.
+glmark2 `build` was 432 and `glmark2-es2` 431, the same as with GLX off. The
+full table is in fix 39.
+
 ### Programs that need GLX, and what to do about them
 
 Before fix 37, a program that linked `libGL.so.1` and was started without the
-wrapper got glvnd's `libGL`. glvnd asks the X server for GLX, and fix 4 has turned GLX
-off, so there is no window at all. On bookworm the same program ran in
+wrapper got glvnd's `libGL`. glvnd asks the X server for GLX, and fix 4 had turned GLX
+off, so there was no window at all (since fix 39 it would get llvmpipe). On bookworm the same program ran in
 software, slowly. Two kinds of program do this:
 
 - **A DBP from a developer who runs gl4es system-wide.** ptitSeb replaces
@@ -192,7 +213,8 @@ program then reported `GL_RENDERER: GL4ES wrapper`.
 have.** Ice Field Frenzy fails under the wrapper too, with the same message.
 It asks SDL for a 32-bit depth buffer (`SDL_GL_DEPTH_SIZE` 32), and every
 gl4es config has depth 24 (next section). Mesa's software GLX presumably
-offered a deeper one (not checked). Clamp the request with a small preload
+offers a deeper one; since fix 39 that can be tried with the `LD_LIBRARY_PATH`
+line above (not checked). Clamp the request with a small preload
 library. gcc is on the image:
 
     mkdir -p ~/.local/lib

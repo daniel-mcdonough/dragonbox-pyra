@@ -4860,3 +4860,32 @@ by hand. The card's results and candidate were copied aside first and put back a
   back to ondemand, `kernel.panic` 0, no stress-ng left, 1000 MHz back at its live 1030 mV. `discard` dropped it.
 - **Not run on the device:** `keep` with a sub-fuse point in the candidate (it would replace the owner's kept
   result).
+
+## 2026-12-19 — the X server's software GLX back on (fix 39, R164)
+
+Release card (r8), `5.6.19-m4-kbdled-sched`. A temporary lightdm autologin drop-in was used for the client tests and
+removed after.
+
+- **The crash, reproduced:** `Xorg :0 vt7 -configdir <the card's conf.d without 20-pyra-glx.conf and
+  21-pyra-glx-module.conf>`: the two armsoc AIGLX lines, then `Segmentation fault at address 0x0`. Under gdb with
+  Debian's debuginfod: `#0 0x00000000`, `#1 init_dri2_configs (fd=-1) at .../dril_target.c:372`,
+  `#4 __glXDRIscreenProbe at glx/glxdriswrast.c:448`.
+- **Loader order, one change at a time:** glvnd's `libGL.so.1` first: crash. `GBM_BACKEND=dri`: crash. glvnd's
+  `libEGL.so.1` and `libGL.so.1` first: `GLX: Initialized DRISWRAST GL provider` 0.15 s after the AIGLX lines,
+  and `glxinfo -B` through glvnd reports llvmpipe (LLVM 19.1.7), GL 4.5 compat. The server maps glvnd's `libGL`
+  only, and no gl4es or `/opt/omap5-sgx-ddk-um-linux` library.
+- **Through lightdm** (`91-pyra-xorg-glx.conf`, the two links, both GLX-off files removed): lightdm restarted
+  several times and one cold boot. Each had the DRISWRAST line, X was ready 1.6 s after launch, and MATE was up.
+  `pyra-release-check`'s fix 37, 38 and 39 sections: all PASS.
+- **Clients:** `glxinfo -B` default GL4ES 2.1; `glxgears` 858-864 FPS (gl4es) and 90-102 FPS (glvnd, llvmpipe);
+  `glmark2 --visual-config stencil=8 -b build` 432 (gl4es); `glmark2-es2 --visual-config stencil=8 -b build` 431
+  (PowerVR SGX 544MP); an SDL2 GL window gets GL4ES and the default 2D renderer is `opengl`; Falkon 25.04 with
+  no environment set starts and draws a local page (screenshot), with `libGLX_mesa` and `libgallium` mapped;
+  Firefox ESR starts. CPU at 1.25 GHz, die 49 °C at the start.
+- **Unchanged faults, seen with GLX off too:** `glmark2-es2` without `--visual-config stencil=8` fails with
+  `Failed to find suitable EGL config`. Xorg aborts with signal 6 when stopped (SIGTERM, logout).
+- **Changed, harmless:** `mate-session-check-accelerated` exits 1 (gl4es has no `GLX_EXT_texture_from_pixmap`); fix
+  25 keeps the session from running it.
+- **Xorg memory after login:** RSS 30.7 MB with GLX off, 70.0 MB on. 35 MB of it is `libLLVM`'s clean file pages.
+- **Not run:** `pyra-install-helpers.sh` for real (dry run only: it read the by-hand links as `same`); a prep
+  image booted with fix 39; Wine.

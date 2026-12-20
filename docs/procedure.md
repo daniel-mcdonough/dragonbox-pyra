@@ -13,7 +13,7 @@ the SGX, all the on-board hardware checks out, and the rootfs fills the card.
 lightdm starts, the greeter renders on the panel, and the unit is reachable over
 SSH as `pyra`.
 
-Thirty-eight fixes are needed, and `fixes.md` explains each one. Most of them are not
+Thirty-nine fixes are needed, and `fixes.md` explains each one. Most of them are not
 in the original forum writeup: fix 4 supersedes fix 1, because the documented
 DRI symlink does not work on mesa 25.x and never could; fix 5 keeps USB alive
 across a warm reboot; fix 6 makes the thermal daemon able to apply a frequency
@@ -48,13 +48,13 @@ fix 36 makes an apt upgrade rebuild the shipped kernel's initrd, not only the st
 fix 37 makes gl4es the `libGL`, so GL programs run on the SGX without the `gl4es` wrapper, and
 fix 38 gives mpv an output that plays instead of crashing.
 
-Companion script: `../pc/pyra-trixie-prep.sh`. It applies all thirty-eight fixes offline.
+Companion script: `../pc/pyra-trixie-prep.sh`. It applies all thirty-nine fixes offline.
 Several fixes install files from `device/`, so run it from a checkout of the
 repository rather than copying the script somewhere on its own. It needs the
 card's boot partition mounted at the rootfs's `/boot`, and, on a PC that is not
 armhf, qemu-user with binfmt: fixes 14, 19, 20, 22, 24, 26, 27, 28, 29 and 32 run the image's own tools in a
 chroot (`fixes.md`). It checks both before writing anything.
-`../pc/pyra-prep-selftest.sh` proves it does that correctly for fixes 1 to 38 against a copy of the
+`../pc/pyra-prep-selftest.sh` proves it does that correctly for fixes 1 to 39 against a copy of the
 real image, without a Pyra and without touching a card. The image must hash to the vendor's pinned SHA-256
 (`pc/pyra-vendor-image.sh`); the self-test refuses any other, and unpacks a fresh one from the `.7z` when there
 is none.
@@ -487,18 +487,22 @@ sound is the dummy output: `audio.md`, "Two paths, chosen by the kernel".
     # X server came up
     grep -E 'AIGLX|GLX|\(EE\)' /var/log/Xorg.0.log
 
-With fix 4 applied the only GLX-related line should be:
+With fix 39 applied the GLX lines are two `AIGLX error` lines about `armsoc`
+(normal; bookworm has them too) and then:
 
-    (**) Extension "GLX" is disabled
+    (II) IGLX: Loaded and initialized swrast
+    (II) GLX: Initialized DRISWRAST GL provider for screen 0
 
-There should be **no** `AIGLX` lines at all, and no `Segmentation fault` /
-`Caught signal 11`. An AIGLX line reappearing means fix 4 is not in effect.
+There should be no `Segmentation fault` / `Caught signal 11`. A segfault after
+the AIGLX lines means fix 39 is not in effect (`troubleshooting.md`).
+On a card where prep fell back to fix 4, the only GLX line is
+`(**) Extension "GLX" is disabled`.
 
     # the extensions that matter are still there (as the user logged in on :0)
     DISPLAY=:0 xdpyinfo | grep -E 'DRI2|DRI3|Present'
 
 `DRI3` and `Present` must both be listed. Those are what the SGX blob's window
-integration uses; `GLX` is deliberately absent.
+integration uses. `GLX` is listed too since fix 39, as software GLX.
 
     # hardware GLES2 through the SGX blob; copy device/pyra-gles2-smoke.c
     # from this repository to the card first. Refresh the package lists
@@ -734,7 +738,7 @@ its three units (governor, AESS script choice, undervolt), re-applies the
 sysctl settings, points the Fn keyboard-light keys at `pyra-kbdlight.sh` and
 reloads `pyrainput`, and rebuilds any initrd that lacks the initramfs hooks
 (step 5). `--dry-run` says what it would change first. It installs no kernel,
-and of the thirty-eight fixes it applies only 13 to 18, 20, 24, 25, 37 and 38, whose files it shares
+and of the thirty-nine fixes it applies only 13 to 18, 20, 24, 25, 37, 38 and 39, whose files it shares
 with prep, and fix 36's one line in `update-initramfs.conf` (fix 19's two kernel scripts it puts on `$PATH` too). It does put the fix 6, 7 and 8 scripts
 on `$PATH`, and it updates fix 5's `pyra-usb3503-rescue` script in
 place, because the two share a path. It installs fix 21's script and its dpkg

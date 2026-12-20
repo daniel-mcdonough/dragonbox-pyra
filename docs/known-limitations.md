@@ -203,12 +203,10 @@ available: the fault is on the board, not in the device tree.
 
 Found in one early box86 trial (`experiments/box86-wine`), not a supported setup.
 2D DirectDraw games run under box86 with an x86 Wine and are playable. Anything
-needing Wine's 3D path does not, because wined3d needs desktop GLX and fix 4
-removes the X server's GLX entirely — fix 4 exists because Xorg 21.1.16's AIGLX
-DRI2 probe NULL-dereferences on every failure path.
-
-Fixing that upstream would retire fix 4 and unblock this. It is the
-highest-value unreported finding in the project.
+needing Wine's 3D path did not, because wined3d needs desktop GLX and fix 4
+turned the X server's GLX off. Fix 39 (2026-12-19) turns it back on, in
+software. Whether wined3d now gets a context, on llvmpipe or through gl4es, has
+not been tried.
 
 ### 2.8 Statically linked x86 binaries
 

@@ -140,7 +140,7 @@ entry overrides, or "none".
 | `pulseaudio.service.d/`, `pulseaudio.socket.d/10-no-greeter.conf` (user units) | 10 | none | **prep** (`pyra-image-greeter-pulseaudio.md`) |
 | `/etc/udev/rules.d/omap5-sgx-ddk-um-linux.rules` | 11 | the DDK's rule of the same name in `/lib` (masked) | **prep** (`pyra-ddk-services-udev-race.md`) |
 | `/etc/udev/rules.d/60-pyra-charge-current.rules`, `/etc/udev/rules.d/charging.rules`, `/etc/default/pyra-charge-current` | 8 | `pyra-config-udev`'s `charging.rules` (masked) | **prep** |
-| `/etc/X11/xorg.conf.d/20-pyra-glx.conf` | 4 | none | **prep** (workaround) |
+| `/etc/lightdm/lightdm.conf.d/91-pyra-xorg-glx.conf`, `/usr/local/lib/pyra-xorg/` (two links) | 39 | none (lightdm's `xserver-command`) | **prep** (workaround, `mesa-dril-egl-null-platform-display.md`); replaces fix 4's `20-pyra-glx.conf`, written only when fix 39 can't run |
 | `/etc/xdg/pyra/autostart/polkit-ukui-authentication-agent-1.desktop`, `/etc/X11/Xsession.d/56pyra_mate-no-accel-check` | 25 | `pyra-meta-mate`'s dependency order (polkit) | **prep**. The polkit half has its upstream patch (`patches/userspace/pyra-meta-polkit/`) |
 | `99_pyra_kbdlight.gschema.override` | 20 | none | **prep** (setting) |
 | `/usr/share/mate-panel/layouts/pyra-backlight.layout`, `99_pyra_panel.gschema.override` | 22 | `pyra-config-desktop`'s `pyra.layout` (copied, with the applet added) | **ours**: it could ship in the `pyra-backlight` package, which it only makes sense with |
