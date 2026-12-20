@@ -9,9 +9,14 @@ Description=Ask for the user's password on the first boot
 ConditionPathExists=/var/lib/dragonbox-pyra/first-boot-password
 After=systemd-user-sessions.service plymouth-quit.service
 Before=display-manager.service
+# The console fallback asks on tty1; a getty starting there hangs it up (SIGHUP).
+Before=getty@tty1.service
 
 [Service]
 Type=oneshot
+# Fix 39: an X server started without lightdm's xserver-command crashes with
+# GLX on unless it finds glvnd's libEGL and libGL first.
+Environment=LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg
 ExecStart=-/usr/bin/xinit /usr/local/sbin/pyra-first-boot -- :0 vt7 -nolisten tcp
 ExecStart=/usr/local/sbin/pyra-first-boot --console
 ExecStartPost=/usr/bin/sync

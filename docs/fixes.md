@@ -2769,7 +2769,10 @@ process logs `ContextResult::kTransientFailure` and composites in software.
 
 **Limits.** An X server started without lightdm (`startx`, `xinit`) doesn't
 get the directory and crashes with GLX on. Start it with
-`LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg`, or put fix 4's file back. Xorg
+`LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg`, or put fix 4's file back. Fix 33's first-boot unit
+sets it for its `xinit`. r10 shipped without that: its X crashed, the tty1
+fallback was hung up by the getty starting there at the same moment (the unit
+now runs before `getty@tty1`), and lightdm came up with the user still locked. Xorg
 aborts with signal 6 when lightdm stops it at logout or shutdown. That
 happens with GLX off too, and the session isn't affected.
 

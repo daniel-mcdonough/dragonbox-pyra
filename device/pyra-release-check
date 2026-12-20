@@ -165,6 +165,25 @@ st=$(passwd -S "$USER_" 2>/dev/null | awk '{print $2}')
 [[ $st == P ]] && pass "fix33: $USER_ has a password" || fail "fix33: passwd -S $USER_ says '${st:-?}', not P"
 [[ $(systemctl show -p Result --value pyra-first-boot.service) == success ]] && pass "fix33: pyra-first-boot.service result success" \
     || fail "fix33: pyra-first-boot.service result $(systemctl show -p Result --value pyra-first-boot.service)"
+# The tty1 fallback also ends in success, so look at which path ran.
+FB_UNIT=/etc/systemd/system/pyra-first-boot.service
+grep -qx 'Environment=LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg' "$FB_UNIT" && grep -qx 'Before=getty@tty1.service' "$FB_UNIT" \
+    && pass "fix33: the unit gives its X fix 39's libraries and runs before getty@tty1" \
+    || fail "fix33: the unit lacks fix 39's LD_LIBRARY_PATH or Before=getty@tty1.service"
+if have_root; then
+    # Its last run only: a card can have run it on more than one boot.
+    fb_log=$(asroot journalctl --no-pager -q -u pyra-first-boot.service 2>/dev/null \
+        | awk '/Starting pyra-first-boot.service/ {buf = ""} {buf = buf $0 "\n"} END {printf "%s", buf}')
+    if [[ -z $fb_log ]]; then
+        skip "fix33: no journal for pyra-first-boot.service"
+    elif grep -q 'xinit: server error\|xinit: giving up' <<<"$fb_log"; then
+        fail "fix33: the first-boot window's X failed; the password was asked on tty1"
+    else
+        pass "fix33: the first-boot window's X started"
+    fi
+else
+    skip "fix33: which first-boot path ran (needs root)"
+fi
 
 head_ "Root account (fix 2)"
 if have_root; then

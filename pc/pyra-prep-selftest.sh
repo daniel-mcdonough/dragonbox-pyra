@@ -1578,6 +1578,8 @@ done
 grep -qx 'Before=display-manager.service' "$MNT/etc/systemd/system/pyra-first-boot.service" \
     && grep -qx 'ConditionPathExists=/var/lib/dragonbox-pyra/first-boot-password' "$MNT/etc/systemd/system/pyra-first-boot.service" \
     && p "fix33: the unit runs before the greeter, only with the pending file" || f "fix33: the unit's ordering or condition changed"
+grep -qx 'Environment=LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg' "$MNT/etc/systemd/system/pyra-first-boot.service" \
+    && p "fix33: the unit's X finds fix 39's libraries" || f "fix33: the unit's X lacks fix 39's LD_LIBRARY_PATH (it crashes with GLX on)"
 [[ ! -e $MNT/var/lib/dragonbox-pyra/first-boot-password ]] && grep -q 'fix33: nothing pending' "$OUT/prep-run1.log" \
     && p "fix33: run 1 (with a password) left nothing pending" || f "fix33: run 1 left a pending file, or did not say nothing is pending"
 got=$(in_chroot /usr/local/sbin/pyra-first-boot --help 2>&1 | head -1 || true)
