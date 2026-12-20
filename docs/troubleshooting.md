@@ -2186,6 +2186,51 @@ has no such file: `printf 'vo=sdl\nao=pulse,\n' | sudo tee /etc/mpv/mpv.conf`, o
 so check there if it still crashes. `--vo=xv` plays too but with red and blue
 swapped (`gl4es.md`, "mpv").
 
+## `Xorg.0.log` ends with `double free` and `Caught signal 6` on every exit
+
+Every time the X server stops (logout, `systemctl stop lightdm`, shutdown, an
+`xinit` client quitting), the log ends:
+
+    (II) UnloadModule: "libinput"
+    ...
+    (EE) Caught signal 6 (Aborted). Server aborting
+    (EE) Server terminated with error (1). Closing log file.
+
+and the server's stderr (the journal, for an `xinit` X) has
+`free(): double free detected in tcache 2`. It happens with GLX on or off.
+lightdm's X logs to `/var/log/Xorg.0.log` (`.old` after the next start) only.
+
+**Cause:** the display driver, `xserver-xorg-video-armsoc-omap5` 0.6
+(`omap5_drv.so`). Its modeset function (`drmmode_set_mode_major`) calls
+`xf86RandRInit()` when the CRTC has no RandR CRTC yet. That is true on the first
+modeset, which the driver makes before `xf86CrtcScreenInit()`. RandR's screen
+setup then runs twice and wraps the screen's CloseScreen twice. At exit,
+`RRCloseScreen` frees the RandR screen private, the chain comes back into
+`RRCloseScreen`, and it frees the same private again (backtraces with Debian's
+debug symbols, 2026-12-20, `verification-log.md` R166).
+
+**What it breaks:** less than it looks. The abort happens after the server has
+let go of the display. X still puts its VT back in text mode with the keyboard
+on before it dies: after `sudo systemctl stop lightdm`, the console showed on
+tty7 and Ctrl+Alt+F1 gave a login prompt (measured 2026-12-20). A crash report
+tool or a core dump setting will collect one dump per logout. `xinit` still
+exits 0 (measured), so a systemd unit that runs `xinit` with
+`Restart=on-failure` does not restart a session the user quit.
+
+**If the console is unusable after X stopped** (a black or frozen screen, no
+typing), something started on X's VT while X still had it. That is what hid
+the rescue shell on r11 (fix 2). Over ssh: `sudo chvt 1`, or start the display
+manager again (`sudo systemctl start lightdm`).
+
+**Fix:** a two-hunk patch to the driver,
+`patches/userspace/xf86-video-armsoc-omap5/0001-drmmode-no-xf86RandRInit-in-the-first-modeset.patch`.
+With it the log ends `Server terminated successfully (0)` and `xrandr` reports
+the panel's rotation as before. It is not in the image: the card runs the
+Pyra repository's driver, unmodified. To try it: unpack the 0.6 source
+package (`building.md`, "the X display driver"), `patch -p1` it, build with
+`dpkg-buildpackage -aarmhf -us -uc -b` and `dpkg -i` the result. A vendor
+upload of the package replaces it.
+
 ## The volume wheel does nothing after `systemctl rescue`
 
 pyra-sound's wheel bar doesn't move, but sound plays and the icon works. Rescue

@@ -4905,3 +4905,39 @@ identical, and booted alone in the left slot.
   70 passed, 0 failed, 0 skipped, 1 note (that sudoers line). It includes
   `fix31: the running kernel is the build prep installed`, the new `fix33: the first-boot window's X started`,
   and every fix 39 line.
+- **Rescue shell from the desktop (fix 2): failed on r11, fixed.** The owner's `sudo systemctl rescue` showed the
+  old boot status line (`A start job is running for pyra-first-boot.service (1h 35min 19s / no limit)`, left there
+  while the first-boot window waited) and no shell. A probe that survives the switch to rescue mode
+  (`systemd-run -p IgnoreOnIsolate=yes`) found `systemd-sulogin-shell rescue` and `sulogin --force` on tty7, with
+  `fgconsole` 7. `rescue.service` had started at 19:50:01, and lightdm stopped at 19:50:05: sulogin opened tty7 while X still
+  held it in graphics mode with the keyboard off. (X's abort on the way out is a separate bug, below.) With `After=display-manager.service` and
+  `ExecStartPre=-/usr/bin/chvt 1` added to both sulogin drop-ins: rescue started after lightdm stopped, sulogin
+  ran on tty1 with `fgconsole` 1, and the owner got a root shell on the screen and came back with
+  `systemctl default`. The release check's new fix 2 lines pass.
+
+## 2026-12-20 — Xorg's double free on every exit is the display driver (R166)
+
+On the r11 release card (prep `97a3a898f92d`, kernel r5 in `l5`), xserver-xorg-core upgraded from the image's
+`+deb13u1` to `+deb13u4` for Debian's debug symbols (`xserver-xorg-core-dbgsym` from `debian-security-debug`;
+`debuginfod.debian.net` has no `+deb13u1` build) plus `libc6-dbg`. The abort happens with both versions.
+
+- **Backtrace** (gdb attached to lightdm's Xorg, `systemctl stop lightdm`): `free()` →
+  `tcache_double_free_verify` ← `RRCloseScreen` (`randr/randr.c:110`, `free(pScrPriv)`) ← `xf86CrtcCloseScreen`
+  (`xf86Crtc.c:797`) ← `omap5_drv.so`.
+- **First free:** a hardware watchpoint on the private's tcache key word fired in the same `RRCloseScreen` at
+  line 110. Breakpoints on every CloseScreen in the chain showed `RRCloseScreen` → `xf86RandRCloseScreen` →
+  `RRCloseScreen` again.
+- **Why:** at startup (Xorg run by hand under gdb) `RRScreenInit` ran twice: first from `xf86RandRInit`, called
+  by the driver (`drmmode_set_mode_major`, `if (crtc->randr_crtc == NULL) xf86RandRInit(screen)`), then from
+  `xf86CrtcScreenInit` → `xf86RandR12Init`. The second wrap's saved CloseScreen is `xf86RandRCloseScreen`, whose
+  own saved CloseScreen is `RRCloseScreen`.
+- **Patched driver** (`patches/userspace/xf86-video-armsoc-omap5/0001`, built as `0.6+r166test1` in a trixie
+  container): `systemctl stop lightdm` → `Server terminated successfully (0)`, no `double free`; `xrandr` reports
+  `right (normal right)` for the panel and `(normal)` for HDMI, the same as stock. The card was put back on the
+  stock 0.6 afterwards.
+- **The VT after the abort is fine:** with stock 0.6, after `systemctl stop lightdm`, tty7 reads `KDGETMODE` 0
+  (text) and `KDGKBMODE` 3 (unicode), the same as with the patch. The owner saw the text console on screen, and
+  Ctrl+Alt+F1 gave a login prompt. The dead VT in the r11 rescue case was sulogin starting while X still held
+  tty7 (above), not the abort.
+- **xinit (R167):** `xinit /bin/sh -c "sleep 15" -- /usr/lib/xorg/Xorg :1 vt8 ...` with
+  `LD_LIBRARY_PATH=/usr/local/lib/pyra-xorg`: the server aborted the same way, and `xinit` exited 0.

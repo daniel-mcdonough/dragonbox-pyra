@@ -1,0 +1,72 @@
+drmmode: no xf86RandRInit in the first modeset (double free when X exits)
+
+drmmode_set_mode_major() called xf86RandRInit() and RRCrtcCreate() when
+the CRTC had no RandR CRTC yet. That is the case on the first modeset,
+which ARMSOCScreenInit() makes through ARMSOCEnterVT() before it calls
+xf86CrtcScreenInit(). So RRScreenInit() ran twice for the screen: once
+from xf86RandRInit(), then again from xf86CrtcScreenInit() ->
+xf86RandR12Init(). The second call replaced the RandR screen private and
+wrapped CloseScreen a second time, over xf86RandRCloseScreen. At exit,
+RRCloseScreen() frees the private and calls down to xf86RandRCloseScreen(),
+which calls RRCloseScreen() again with the same, already freed private:
+
+  free(): double free detected in tcache 2
+  Caught signal 6 (Aborted). Server aborting
+
+on every server exit (display manager stop, logout, shutdown, an xinit
+client quitting). The first private and its extra RandR CRTC leaked.
+
+The modeset now only sets the RandR rotations when the RandR CRTC exists,
+and ARMSOCScreenInit() sets them once xf86CrtcScreenInit() has made the
+CRTCs.
+
+Checked 2026-12-20 on a Pyra (trixie, xserver-xorg-core 2:21.1.16-1.3+deb13u4):
+Xorg.0.log ends "Server terminated successfully (0)" after
+"systemctl stop lightdm", and xrandr reports the panel as before
+("right (normal right)"). Backtraces: development log, R166.
+
+Against xserver-xorg-video-armsoc-omap5 0.6 (the Pyra repository's source
+package; github.com/julbouln/xf86-video-armsoc-omap5 does not have the
+xf86RandRInit() call).
+
+--- a/src/armsoc_driver.c
++++ b/src/armsoc_driver.c
+@@ -1226,6 +1226,16 @@
+ 	/* Do some XRandR initialization. Return value is not useful */
+ 	(void)xf86CrtcScreenInit(pScreen);
+ 
++	/* The RandR CRTCs exist now; give them the rotation the first modeset
++	 * chose (drmmode_set_mode_major). */
++	for (j = 0; j < xf86_config->num_crtc; j++) {
++		xf86CrtcPtr crtc = xf86_config->crtc[j];
++
++		if (crtc->randr_crtc)
++			RRCrtcSetRotations(crtc->randr_crtc,
++			                   RR_Rotate_0 | crtc->rotation);
++	}
++
+ 	if (!miCreateDefColormap(pScreen)) {
+ 		ERROR_MSG("Cannot create colormap!");
+ 		goto fail7;
+--- a/src/drmmode_display.c
++++ b/src/drmmode_display.c
+@@ -358,12 +358,13 @@
+ 
+ 	// Because we are doing hardware rotation with TILER
+ 	crtc->driverIsPerformingTransform = 1;
+-	ScreenPtr screen = xf86ScrnToScreen(crtc->scrn);
+-	if (crtc->randr_crtc == NULL) {
+-		xf86RandRInit(screen);
+-		crtc->randr_crtc = RRCrtcCreate(screen, crtc);
+-	}
+-	RRCrtcSetRotations(crtc->randr_crtc, RR_Rotate_0 | crtc->rotation);
++	/* The first modeset (EnterVT in ARMSOCScreenInit) comes before
++	 * xf86CrtcScreenInit, so there is no RandR CRTC yet. Don't make one
++	 * with xf86RandRInit: xf86CrtcScreenInit runs RRScreenInit again, and
++	 * the two CloseScreen wraps free the RandR screen private twice when
++	 * the server exits. ARMSOCScreenInit sets the rotations instead. */
++	if (crtc->randr_crtc)
++		RRCrtcSetRotations(crtc->randr_crtc, RR_Rotate_0 | crtc->rotation);
+ 
+ 	output_ids = calloc(xf86_config->num_output, sizeof *output_ids);
+ 	if (!output_ids) {
