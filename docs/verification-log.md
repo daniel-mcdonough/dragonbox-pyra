@@ -4889,3 +4889,19 @@ removed after.
 - **Xorg memory after login:** RSS 30.7 MB with GLX off, 70.0 MB on. 35 MB of it is `libLLVM`'s clean file pages.
 - **Not run:** `pyra-install-helpers.sh` for real (dry run only: it read the by-hand links as `same`); a prep
   image booted with fix 39; Wine.
+
+## 2026-12-20 — release draft r11's first boot (fixes 31, 33, 39; R157)
+
+Draft `image-2026.12-r11` (prep 97a3a898f92d, kernel r5), written on a Pyra to a 128 GB card, read back
+identical, and booted alone in the left slot.
+
+- **r10 before it** (prep c9aa8bcbb2ef) left the user locked. The first-boot unit's `xinit` X hit fix 39's crash
+  (`Segmentation fault at address 0x0`), since only lightdm's X gets `/usr/local/lib/pyra-xorg`. The tty1
+  fallback started at the same moment as `getty@tty1`, got SIGHUP (`passwd: conversation failed`), and lightdm
+  came up with no password set. The unit now sets `LD_LIBRARY_PATH` and runs before `getty@tty1`. With that
+  unit copied onto the r10 card by hand, its next boot showed the window and took the password.
+- **r11:** the password window came up before the greeter, and the greeter took the password. The card grew
+  to fill itself on this boot. `pc/pyra-release-check.sh --info` (passwordless sudo added for the run):
+  70 passed, 0 failed, 0 skipped, 1 note (that sudoers line). It includes
+  `fix31: the running kernel is the build prep installed`, the new `fix33: the first-boot window's X started`,
+  and every fix 39 line.
