@@ -4933,8 +4933,10 @@ On the r11 release card (prep `97a3a898f92d`, kernel r5 in `l5`), xserver-xorg-c
   own saved CloseScreen is `RRCloseScreen`.
 - **Patched driver** (`patches/userspace/xf86-video-armsoc-omap5/0001`, built as `0.6+r166test1` in a trixie
   container): `systemctl stop lightdm` → `Server terminated successfully (0)`, no `double free`; `xrandr` reports
-  `right (normal right)` for the panel and `(normal)` for HDMI, the same as stock. The card was put back on the
-  stock 0.6 afterwards.
+  `right (normal right)` for the panel and `(normal)` for HDMI, the same as stock. Installed again for the owner:
+  the greeter and the desktop looked right on the panel, a logout ended `Server terminated successfully (0)`, and
+  the startup `(EE)` lines were the same as stock's (AIGLX's missing `armsoc_dri.so`, the touchscreen fuzz). The
+  card was put back on the stock 0.6 afterwards.
 - **The VT after the abort is fine:** with stock 0.6, after `systemctl stop lightdm`, tty7 reads `KDGETMODE` 0
   (text) and `KDGKBMODE` 3 (unicode), the same as with the patch. The owner saw the text console on screen, and
   Ctrl+Alt+F1 gave a login prompt. The dead VT in the r11 rescue case was sulogin starting while X still held
